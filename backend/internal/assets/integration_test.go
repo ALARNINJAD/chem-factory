@@ -41,7 +41,7 @@ func TestIntegrationSyncAndPolicy(t *testing.T) {
 		Endpoint:  integrationEnv("MINIO_ENDPOINT", "http://localhost:9000"),
 		AccessKey: integrationEnv("MINIO_ACCESS_KEY", "minioadmin"),
 		SecretKey: integrationEnv("MINIO_SECRET_KEY", "minioadmin"),
-		Bucket:    integrationEnv("MINIO_BUCKET", "chem-factory-assets"),
+		Bucket:    integrationEnv("MINIO_BUCKET", "chem-factory"),
 	}
 	syncer, err := NewSyncer(cfg)
 	if err != nil {

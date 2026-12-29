@@ -80,8 +80,8 @@ func loadDefaults(secret string) config.Config {
 		MinioEndpoint:      "http://localhost:9000",
 		MinioAccessKey:     "minioadmin",
 		MinioSecretKey:     "minioadmin",
-		MinioBucket:        "chem-factory-assets",
-		MinioPublicURL:     "http://localhost:9000/chem-factory-assets",
+		MinioBucket:        "chem-factory",
+		MinioPublicURL:     "http://localhost:9000/chem-factory",
 	}
 }
 
@@ -123,8 +123,8 @@ func TestLoadMissingDotEnvUsesEnvAndDefaults(t *testing.T) {
 		MinioEndpoint:      "http://localhost:9000",
 		MinioAccessKey:     "minioadmin",
 		MinioSecretKey:     "minioadmin",
-		MinioBucket:        "chem-factory-assets",
-		MinioPublicURL:     "http://localhost:9000/chem-factory-assets",
+		MinioBucket:        "chem-factory",
+		MinioPublicURL:     "http://localhost:9000/chem-factory",
 	}
 	if !reflect.DeepEqual(cfg, want) {
 		t.Fatalf("Load() with env overrides = %+v, want %+v", cfg, want)
@@ -160,8 +160,8 @@ func TestLoadReadsDotEnvFile(t *testing.T) {
 			MinioEndpoint:      "http://localhost:9000",
 			MinioAccessKey:     "minioadmin",
 			MinioSecretKey:     "minioadmin",
-			MinioBucket:        "chem-factory-assets",
-			MinioPublicURL:     "http://localhost:9000/chem-factory-assets",
+			MinioBucket:        "chem-factory",
+			MinioPublicURL:     "http://localhost:9000/chem-factory",
 		}
 		if !reflect.DeepEqual(cfg, want) {
 			t.Fatalf("Load() from .env = %+v, want %+v", cfg, want)
@@ -212,8 +212,8 @@ func TestLoadEnvOverridesDotEnv(t *testing.T) {
 		MinioEndpoint:      "http://localhost:9000",
 		MinioAccessKey:     "minioadmin",
 		MinioSecretKey:     "minioadmin",
-		MinioBucket:        "chem-factory-assets",
-		MinioPublicURL:     "http://localhost:9000/chem-factory-assets",
+		MinioBucket:        "chem-factory",
+		MinioPublicURL:     "http://localhost:9000/chem-factory",
 	}
 	if !reflect.DeepEqual(cfg, want) {
 		t.Fatalf("Load() with env overriding .env = %+v, want %+v", cfg, want)

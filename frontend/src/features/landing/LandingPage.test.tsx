@@ -45,7 +45,7 @@ const SIGNED_OUT = {
   expired: false,
 } as const
 
-const DEFAULT_ASSET_BASE = "http://localhost:9000/chem-factory-assets"
+const DEFAULT_ASSET_BASE = "http://localhost:9000/chem-factory"
 
 function base64Url(text: string): string {
   const bytes = new TextEncoder().encode(text)

@@ -254,7 +254,7 @@ describe("assetUrl", () => {
   it("falls back to the local MinIO default when the env var is empty", () => {
     vi.stubEnv("VITE_ASSET_BASE_URL", "")
     expect(assetUrl("game/v1/ui/fog-vignette.png")).toBe(
-      "http://localhost:9000/chem-factory-assets/game/v1/ui/fog-vignette.png"
+      "http://localhost:9000/chem-factory/game/v1/ui/fog-vignette.png"
     )
   })
 

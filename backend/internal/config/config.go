@@ -28,8 +28,8 @@ const (
 	defaultMinioEndpoint  = "http://localhost:9000"
 	defaultMinioAccessKey = "minioadmin"
 	defaultMinioSecretKey = "minioadmin"
-	defaultMinioBucket    = "chem-factory-assets"
-	defaultMinioPublicURL = "http://localhost:9000/chem-factory-assets"
+	defaultMinioBucket    = "chem-factory"
+	defaultMinioPublicURL = "http://localhost:9000/chem-factory"
 
 	minSecretKeyLen = 32
 	redactedSecret  = "<redacted>"

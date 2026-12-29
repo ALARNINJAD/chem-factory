@@ -68,7 +68,7 @@ Frontend for the cozy gameplay release on `feat/cozy-factory-3d` (Vite 8, React 
 **`.env.example`:**
 ```
 VITE_API_BASE_URL=                 # empty = same-origin /api (Vite dev proxy → localhost:8090)
-VITE_ASSET_BASE_URL=http://localhost:9000/chem-factory-assets
+VITE_ASSET_BASE_URL=http://localhost:9000/chem-factory
 VITE_ROBOT_POLL_MS=15000
 ```
 `src/lib/env.ts` reads `import.meta.env` with defaults; trims trailing `/`.
@@ -592,7 +592,7 @@ Per mixer slot, from `mixers[slot-1].active_mix` + `mixes` + `serverNow()` (tick
 
 ### 13.1 Asset URL & local manifest (`src/assets/manifest.ts`)
 
-`assetUrl(key) = ${ASSET_BASE_URL}/${key}` (`VITE_ASSET_BASE_URL`, default `http://localhost:9000/chem-factory-assets`; trailing `/` stripped). Object keys are the `AM` logical keys with the C19 prefix map (`landing/v1/...` for the 6 landing/brand files, `game/v1/...` for everything else) — uploader-legal (`game/*`, `landing/*`) and immutable-versioned. No `asset-manifest.json` is uploaded or fetched in v1: `ASSET_ID → object key` is compiled into the bundle as `export const ASSETS = {...} as const; export type AssetId = keyof typeof ASSETS`. **Every asset is optional**; the app is complete with zero remote assets (procedural fallbacks below). P0 = `AM` §2 vertical slice (ship first); P1 = `AM` §3 extras — the loader simply picks them up when the files exist.
+`assetUrl(key) = ${ASSET_BASE_URL}/${key}` (`VITE_ASSET_BASE_URL`, default `http://localhost:9000/chem-factory`; trailing `/` stripped). Object keys are the `AM` logical keys with the C19 prefix map (`landing/v1/...` for the 6 landing/brand files, `game/v1/...` for everything else) — uploader-legal (`game/*`, `landing/*`) and immutable-versioned. No `asset-manifest.json` is uploaded or fetched in v1: `ASSET_ID → object key` is compiled into the bundle as `export const ASSETS = {...} as const; export type AssetId = keyof typeof ASSETS`. **Every asset is optional**; the app is complete with zero remote assets (procedural fallbacks below). P0 = `AM` §2 vertical slice (ship first); P1 = `AM` §3 extras — the loader simply picks them up when the files exist.
 
 | Logical ids (`AssetId`) | `AM` key → object key | Slice | Procedural / DOM fallback |
 |---|---|---|---|

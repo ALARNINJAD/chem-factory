@@ -24,7 +24,7 @@ single-connection `BEGIN IMMEDIATE` pool; no `net/http` in core/domain/pkg; no t
 | D9 | Mixes | `mixes.mixer_id` nullable + partial unique index (one active mix per mixer) + `mixes.duration_seconds`. Legacy mixes stay `mixer_id NULL` and occupy no mixer. Pick deletes the mix row → frees mixer. |
 | D10 | Robot events | New `robot_events`; created in the Buy tx only when a player-owned listing is emptied by that purchase. Poll `GET /api/robot-events`, ack `PATCH /api/robot-events/:id/ack` (own only, idempotent). At-least-once, never deleted. |
 | D11 | Economy config | New `pkg/gameconfig` (consts + pure helpers). No literal costs/limits in usecases. |
-| D12 | MinIO | Root `docker-compose.yml` (service `minio`, project `chem-factory-assets`), Go CLI `cmd/assets sync ../assets`, `internal/config` additions. The game server never imports MinIO. |
+| D12 | MinIO | Root `docker-compose.yml` (service `minio`, project `chem-factory`), Go CLI `cmd/assets sync ../assets`, `internal/config` additions. The game server never imports MinIO. |
 | D13 | User provisioning | Registration atomically creates the user + 10 inventory slots + `market_slots` row + mixer slot 1 (inside one `WithTx` in `UserRepo.Add`). |
 
 ## 1. `pkg/gameconfig` (task G0a)
@@ -876,7 +876,7 @@ logos as specified; run seed twice → same counts.
 ### 7.1 `docker-compose.yml` (repo root, new; task I-1)
 
 ```yaml
-name: chem-factory-assets
+name: chem-factory
 services:
   minio:
     image: cgr.dev/chainguard/minio@sha256:16b824a0016ffad3dfa8b059755f83800aa42ca68fe86f1782cabd0c5a16d322
@@ -914,8 +914,8 @@ in-container server).
 | `MINIO_ENDPOINT` | `http://localhost:9000` | http/https URL with host, no path/query/fragment |
 | `MINIO_ACCESS_KEY` | `minioadmin` | non-empty, no whitespace |
 | `MINIO_SECRET_KEY` | `minioadmin` | non-empty; redacted in `Config.String()` (never logged) |
-| `MINIO_BUCKET` | `chem-factory-assets` | 3..63 chars, `[a-z0-9-]` |
-| `MINIO_PUBLIC_URL` | `http://localhost:9000/chem-factory-assets` | http/https URL, no query/fragment; trailing slash stripped |
+| `MINIO_BUCKET` | `chem-factory` | 3..63 chars, `[a-z0-9-]` |
+| `MINIO_PUBLIC_URL` | `http://localhost:9000/chem-factory` | http/https URL, no query/fragment; trailing slash stripped |
 | `MINIO_API_CORS_ALLOW_ORIGIN` | read only by docker-compose (see `.env.example`), not by Go config | — |
 
 Production fail-closed (in `LoadFrom`, so every binary fails fast): when `APP_ENV=production`,
@@ -958,7 +958,7 @@ by this task, `go get github.com/minio/minio-go/v7@v7.3.0`, never `go mod tidy`)
   ```json
   {"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"AWS":["*"]},
     "Action":["s3:GetObject"],
-    "Resource":["arn:aws:s3:::chem-factory-assets/game/*","arn:aws:s3:::chem-factory-assets/landing/*"]}]}
+    "Resource":["arn:aws:s3:::chem-factory/game/*","arn:aws:s3:::chem-factory/landing/*"]}]}
   ```
   (bucket name interpolated from config; no `s3:ListBucket`, no `PutObject`/`DeleteObject` for
   anonymous principals).

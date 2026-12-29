@@ -1,4 +1,4 @@
-name: chem-factory-assets
+name: chem-factory
 services:
   minio:
     image: cgr.dev/chainguard/minio@sha256:16b824a0016ffad3dfa8b059755f83800aa42ca68fe86f1782cabd0c5a16d322

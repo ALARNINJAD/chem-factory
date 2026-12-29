@@ -305,7 +305,7 @@ export function isLandingAsset(id: AssetId): boolean {
 
 /**
  * Public URL for a MinIO object key: `${ASSET_BASE_URL}/${key}`
- * (`VITE_ASSET_BASE_URL`, default `http://localhost:9000/chem-factory-assets`,
+ * (`VITE_ASSET_BASE_URL`, default `http://localhost:9000/chem-factory`,
  * trailing `/` stripped by `env`). Leading slashes on `key` are ignored.
  */
 export function assetUrl(key: string): string {

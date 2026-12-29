@@ -135,8 +135,8 @@ Environment variables are loaded from `.env` (optional; variables already set in
 | `MINIO_ENDPOINT` | `http://localhost:9000` | Prod: **Yes** | MinIO S3 API base URL: `http`/`https` URL with a host and no path, query, fragment, or userinfo. Must be explicitly set and non-empty in production. |
 | `MINIO_ACCESS_KEY` | `minioadmin` | Prod: **Yes** | MinIO access key; non-empty, no whitespace. In production it must be explicitly set and must not equal the development default (`minioadmin`, case-insensitive). Redacted in `Config.String()`. |
 | `MINIO_SECRET_KEY` | `minioadmin` | Prod: **Yes** | MinIO secret key; non-empty. In production it must be explicitly set and must not equal the development default (`minioadmin`, case-insensitive). Never logged and redacted in `Config.String()`. |
-| `MINIO_BUCKET` | `chem-factory-assets` | No | Asset bucket name: 3–63 characters of `[a-z0-9-]`, starting and ending with a lowercase letter or digit. |
-| `MINIO_PUBLIC_URL` | `http://localhost:9000/chem-factory-assets` | Prod: **Yes** | Public base URL that serves bucket objects: `http`/`https` URL with a host, no query/fragment/userinfo; trailing slashes are stripped. Must be explicitly set and non-empty in production. |
+| `MINIO_BUCKET` | `chem-factory` | No | Asset bucket name: 3–63 characters of `[a-z0-9-]`, starting and ending with a lowercase letter or digit. |
+| `MINIO_PUBLIC_URL` | `http://localhost:9000/chem-factory` | Prod: **Yes** | Public base URL that serves bucket objects: `http`/`https` URL with a host, no query/fragment/userinfo; trailing slashes are stripped. Must be explicitly set and non-empty in production. |
 | `MINIO_API_CORS_ALLOW_ORIGIN` | `http://localhost:5173,http://127.0.0.1:5173` | No | Comma-separated origins MinIO allows for browser API requests. Read only by the repo-root `docker-compose.yml` (compose substitutes it into the MinIO service); **not** read by the Go config. |
 
 Invalid configuration fails startup with a list of all violations (no partial startup).
@@ -350,7 +350,7 @@ Static game and landing assets live in MinIO. This is **optional** for running t
 ### Runbook
 
 ```bash
-# 1. Start MinIO from the monorepo root (Compose project "chem-factory-assets", service "minio")
+# 1. Start MinIO from the monorepo root (Compose project "chem-factory", service "minio")
 cd ..                     # chem-factory/ — where docker-compose.yml lives
 docker compose up -d
 
@@ -366,14 +366,14 @@ go run ./cmd/assets policy
 ```
 
 - **Endpoints:** MinIO S3 API at `http://localhost:9000`, web console at `http://localhost:9001`. Both ports are published on loopback only (`127.0.0.1`), not on external interfaces. Data is stored in the named volume `minio-data`; from the monorepo root, `docker compose down` stops the container and `docker compose down -v` also deletes the stored objects.
-- **Image:** the compose file pins the MinIO image by digest (`cgr.dev/chainguard/minio@sha256:16b824a0…5a16d322`) and sets an explicit project name `chem-factory-assets`, so it does not collide with other Compose projects.
+- **Image:** the compose file pins the MinIO image by digest (`cgr.dev/chainguard/minio@sha256:16b824a0…5a16d322`) and sets an explicit project name `chem-factory`, so it does not collide with other Compose projects.
 - **Development credentials:** the compose service and the config defaults use `minioadmin` / `minioadmin` (user and password). The `.env.example` defaults for `APP_ENV=development` and `MINIO_*` work out of the box.
 - **Asset directory:** generated assets live in `assets/` at the monorepo root (`assets/game/...` and `assets/landing/...`), produced by the tools in `tools/`. Pass any directory to `sync` that contains them (for example `go run ./cmd/assets sync ../assets` from `backend/`). Object keys are the slash-separated paths relative to that directory, for example `game/materials/water.glb` or `landing/hero.png`. Dotfiles and dot-directories are skipped.
 - **Prefixes:** only files under `game/` and `landing/` are accepted. A file outside those two prefixes aborts the collection with `assets: file "<key>" is not under game/ or landing/` before anything is uploaded, keeping uploads aligned with the public policy.
 - **Idempotent sync:** for each file, `sync` compares the remote object's size and ETag (MD5) with the local file and skips it when they match; `--force` re-uploads everything (`go run ./cmd/assets sync ../assets --force`). It prints the upload/skip counts (`uploaded N, skipped M`) and the public base URL only, never credentials. Content-Type is chosen from the file extension (glb, gltf, png, jpg/jpeg, webp, svg, json, mp3, wav, ogg, woff2; otherwise `application/octet-stream`) and objects are uploaded with `Cache-Control: public, max-age=3600`.
 - **Per-call timeout:** every MinIO call (bucket check/creation, policy application, object stat/upload) has a 15-second timeout. A slow or unreachable MinIO fails the command with a bounded error rather than hanging.
 - **Bucket policy (public read-only):** applied by every `sync` and by `policy`. It replaces any previous policy on the bucket and grants anonymous `s3:GetObject` only for `<bucket>/game/*` and `<bucket>/landing/*`. There is no anonymous list (`s3:ListBucket`), put, or delete. **Caveat:** anything under `game/` or `landing/` is publicly readable by anyone who knows the URL — never put secrets or private assets there; use a private bucket/credentials for those. Writes still require the access/secret key, and the policy is derived from `MINIO_BUCKET`, so changing the bucket requires re-running `sync` or `policy`.
-- **Frontend:** point the frontend at the public bucket URL, e.g. `VITE_ASSET_BASE_URL=http://localhost:9000/chem-factory-assets` (matching `MINIO_PUBLIC_URL`), and load objects as `${VITE_ASSET_BASE_URL}/<key>` (for example `http://localhost:9000/chem-factory-assets/game/materials/water.glb`). `MINIO_PUBLIC_URL` is normalized without a trailing slash.
+- **Frontend:** point the frontend at the public bucket URL, e.g. `VITE_ASSET_BASE_URL=http://localhost:9000/chem-factory` (matching `MINIO_PUBLIC_URL`), and load objects as `${VITE_ASSET_BASE_URL}/<key>` (for example `http://localhost:9000/chem-factory/game/materials/water.glb`). `MINIO_PUBLIC_URL` is normalized without a trailing slash.
 - **CORS:** browser requests from the frontend origin to MinIO need MinIO-side CORS. Set `MINIO_API_CORS_ALLOW_ORIGIN` (default `http://localhost:5173,http://127.0.0.1:5173`) in your environment (or the root `.env` read by Compose from the monorepo root) before `docker compose up -d`; Compose passes it to the MinIO service. It is read only by the root `docker-compose.yml`, not by the Go config, and is separate from the API server's `CORS_ALLOWED_ORIGINS`.
 - **Production credentials guard:** with `APP_ENV=production`, every binary's config load rejects `minioadmin`/empty credentials and requires explicit `MINIO_ENDPOINT`, `MINIO_PUBLIC_URL`, `MINIO_ACCESS_KEY`, and `MINIO_SECRET_KEY`. Set strong values in the deployment environment; never commit them.
 
@@ -434,7 +434,7 @@ utils/
   sqlite/               SQLite connection, WAL/pragmas, transactions
 ```
 
-Monorepo neighbours: `../docker-compose.yml` (MinIO service, project `chem-factory-assets`), `../bruno/` (Bruno OpenCollection), `../assets/` (generated `game/` and `landing/` assets uploaded by `cmd/assets`), `design/` (architecture and behavior design documents: 01, 02, 03-gameplay-backend, 04-economy-v2), `../frontend/` (React app), and `../tools/` (asset generation tools).
+Monorepo neighbours: `../docker-compose.yml` (MinIO service, project `chem-factory`), `../bruno/` (Bruno OpenCollection), `../assets/` (generated `game/` and `landing/` assets uploaded by `cmd/assets`), `design/` (architecture and behavior design documents: 01, 02, 03-gameplay-backend, 04-economy-v2), `../frontend/` (React app), and `../tools/` (asset generation tools).
 
 ## Development
 

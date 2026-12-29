@@ -83,7 +83,7 @@ describe("resolveApiBaseUrl", () => {
 describe("resolveAssetBaseUrl", () => {
   it("uses the MinIO default when unset or empty", () => {
     expect(DEFAULT_ASSET_BASE_URL).toBe(
-      "http://localhost:9000/chem-factory-assets"
+      "http://localhost:9000/chem-factory"
     )
     expect(resolveAssetBaseUrl(undefined)).toBe(DEFAULT_ASSET_BASE_URL)
     expect(resolveAssetBaseUrl("")).toBe(DEFAULT_ASSET_BASE_URL)

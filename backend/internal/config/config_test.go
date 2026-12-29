@@ -64,8 +64,8 @@ func TestDefaults(t *testing.T) {
 		MinioEndpoint:      "http://localhost:9000",
 		MinioAccessKey:     "minioadmin",
 		MinioSecretKey:     "minioadmin",
-		MinioBucket:        "chem-factory-assets",
-		MinioPublicURL:     "http://localhost:9000/chem-factory-assets",
+		MinioBucket:        "chem-factory",
+		MinioPublicURL:     "http://localhost:9000/chem-factory",
 	}
 	if !reflect.DeepEqual(cfg, want) {
 		t.Fatalf("LoadFrom() = %+v, want %+v", cfg, want)
@@ -106,8 +106,8 @@ func TestLoadFromTrimsValuesAndEmptyMeansDefault(t *testing.T) {
 		MinioEndpoint:      "http://localhost:9000",
 		MinioAccessKey:     "minioadmin",
 		MinioSecretKey:     "minioadmin",
-		MinioBucket:        "chem-factory-assets",
-		MinioPublicURL:     "http://localhost:9000/chem-factory-assets",
+		MinioBucket:        "chem-factory",
+		MinioPublicURL:     "http://localhost:9000/chem-factory",
 	}
 	if !reflect.DeepEqual(cfg, want) {
 		t.Fatalf("LoadFrom() = %+v, want %+v", cfg, want)
@@ -731,8 +731,8 @@ func TestStringRedactsSecretKey(t *testing.T) {
 		MinioEndpoint:      "https://minio.example.com",
 		MinioAccessKey:     minioAccess,
 		MinioSecretKey:     minioSecret,
-		MinioBucket:        "chem-factory-assets",
-		MinioPublicURL:     "https://cdn.example.com/chem-factory-assets",
+		MinioBucket:        "chem-factory",
+		MinioPublicURL:     "https://cdn.example.com/chem-factory",
 	}
 
 	// %#v is intentionally not included: Go's Go-syntax dump bypasses
@@ -761,8 +761,8 @@ func TestStringRedactsSecretKey(t *testing.T) {
 	}
 	for _, want := range []string{
 		"127.0.0.1", "8090", "sqlite.db", "release", "http://localhost:3000", "10s",
-		"production", "https://minio.example.com", "chem-factory-assets",
-		"https://cdn.example.com/chem-factory-assets",
+		"production", "https://minio.example.com", "chem-factory",
+		"https://cdn.example.com/chem-factory",
 	} {
 		if !strings.Contains(cfg.String(), want) {
 			t.Fatalf("String() = %q, want it to contain %q", cfg.String(), want)
@@ -1034,9 +1034,9 @@ func TestMinioBucket(t *testing.T) {
 		want    string
 		wantErr string
 	}{
-		{name: "unset", want: "chem-factory-assets"},
-		{name: "empty", value: "", set: true, want: "chem-factory-assets"},
-		{name: "whitespace only", value: " \t ", set: true, want: "chem-factory-assets"},
+		{name: "unset", want: "chem-factory"},
+		{name: "empty", value: "", set: true, want: "chem-factory"},
+		{name: "whitespace only", value: " \t ", set: true, want: "chem-factory"},
 		{name: "trimmed", value: " game-assets ", set: true, want: "game-assets"},
 		{name: "min length 3", value: "abc", set: true, want: "abc"},
 		{name: "max length 63", value: strings.Repeat("a", 63), set: true, want: strings.Repeat("a", 63)},
@@ -1088,10 +1088,10 @@ func TestMinioPublicURL(t *testing.T) {
 		want    string
 		wantErr string
 	}{
-		{name: "unset", want: "http://localhost:9000/chem-factory-assets"},
-		{name: "empty", value: "", set: true, want: "http://localhost:9000/chem-factory-assets"},
-		{name: "whitespace only", value: " \t ", set: true, want: "http://localhost:9000/chem-factory-assets"},
-		{name: "default explicit", value: "http://localhost:9000/chem-factory-assets", set: true, want: "http://localhost:9000/chem-factory-assets"},
+		{name: "unset", want: "http://localhost:9000/chem-factory"},
+		{name: "empty", value: "", set: true, want: "http://localhost:9000/chem-factory"},
+		{name: "whitespace only", value: " \t ", set: true, want: "http://localhost:9000/chem-factory"},
+		{name: "default explicit", value: "http://localhost:9000/chem-factory", set: true, want: "http://localhost:9000/chem-factory"},
 		{name: "custom host trim", value: " https://cdn.example.com/assets/ ", set: true, want: "https://cdn.example.com/assets"},
 		{name: "strips multiple trailing slashes", value: "https://cdn.example.com/assets///", set: true, want: "https://cdn.example.com/assets"},
 		{name: "strips root slash", value: "https://cdn.example.com/", set: true, want: "https://cdn.example.com"},
@@ -1158,12 +1158,12 @@ func TestProductionMinioFailClosed(t *testing.T) {
 		t.Parallel()
 		env := validProductionEnv()
 		env["MINIO_ENDPOINT"] = "http://localhost:9000"
-		env["MINIO_PUBLIC_URL"] = "http://localhost:9000/chem-factory-assets"
+		env["MINIO_PUBLIC_URL"] = "http://localhost:9000/chem-factory"
 		cfg, err := loadMap(t, env)
 		if err != nil {
 			t.Fatalf("LoadFrom() error = %v, want nil", err)
 		}
-		if cfg.MinioEndpoint != "http://localhost:9000" || cfg.MinioPublicURL != "http://localhost:9000/chem-factory-assets" {
+		if cfg.MinioEndpoint != "http://localhost:9000" || cfg.MinioPublicURL != "http://localhost:9000/chem-factory" {
 			t.Fatalf("unexpected production config: %+v", cfg)
 		}
 	})
@@ -1326,7 +1326,7 @@ func TestMinioCORSAllowOriginIsIgnoredByGoConfig(t *testing.T) {
 	}
 	if cfg.AppEnv != "development" || cfg.MinioEndpoint != "http://localhost:9000" ||
 		cfg.MinioAccessKey != "minioadmin" || cfg.MinioSecretKey != "minioadmin" ||
-		cfg.MinioBucket != "chem-factory-assets" || cfg.MinioPublicURL != "http://localhost:9000/chem-factory-assets" {
+		cfg.MinioBucket != "chem-factory" || cfg.MinioPublicURL != "http://localhost:9000/chem-factory" {
 		t.Fatalf("unexpected MinIO defaults: %+v", cfg)
 	}
 }

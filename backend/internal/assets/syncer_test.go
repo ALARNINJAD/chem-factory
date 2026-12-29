@@ -191,8 +191,8 @@ func TestShouldSkip(t *testing.T) {
 func TestPublicReadPolicy(t *testing.T) {
 	t.Parallel()
 
-	const bucket = "chem-factory-assets"
-	const wantExact = `{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"AWS":["*"]},"Action":["s3:GetObject"],"Resource":["arn:aws:s3:::chem-factory-assets/game/*","arn:aws:s3:::chem-factory-assets/landing/*"]}]}`
+	const bucket = "chem-factory"
+	const wantExact = `{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"AWS":["*"]},"Action":["s3:GetObject"],"Resource":["arn:aws:s3:::chem-factory/game/*","arn:aws:s3:::chem-factory/landing/*"]}]}`
 
 	got := publicReadPolicy(bucket)
 	if got != wantExact {
@@ -228,8 +228,8 @@ func TestPublicReadPolicy(t *testing.T) {
 		t.Errorf("Action = %v, want [s3:GetObject]", st.Action)
 	}
 	wantResources := []string{
-		"arn:aws:s3:::chem-factory-assets/game/*",
-		"arn:aws:s3:::chem-factory-assets/landing/*",
+		"arn:aws:s3:::chem-factory/game/*",
+		"arn:aws:s3:::chem-factory/landing/*",
 	}
 	if !reflect.DeepEqual(st.Resource, wantResources) {
 		t.Errorf("Resource = %v, want %v", st.Resource, wantResources)
@@ -300,7 +300,7 @@ func TestParseEndpoint(t *testing.T) {
 func TestValidBucketName(t *testing.T) {
 	t.Parallel()
 
-	valid := []string{"abc", "chem-factory-assets", "a-b-c", "123", "a" + strings.Repeat("b", 62)}
+	valid := []string{"abc", "chem-factory", "a-b-c", "123", "a" + strings.Repeat("b", 62)}
 	invalid := []string{"", "ab", "a" + strings.Repeat("b", 63), "-abc", "abc-", "Abc", "ab_c", "ab.c", "ab c", "ab/c"}
 	for _, b := range valid {
 		if !validBucketName(b) {
@@ -317,7 +317,7 @@ func TestValidBucketName(t *testing.T) {
 func TestNewSyncerValidation(t *testing.T) {
 	t.Parallel()
 
-	valid := Config{Endpoint: "http://localhost:9000", AccessKey: "access", SecretKey: "secret", Bucket: "chem-factory-assets"}
+	valid := Config{Endpoint: "http://localhost:9000", AccessKey: "access", SecretKey: "secret", Bucket: "chem-factory"}
 	s, err := NewSyncer(valid)
 	if err != nil {
 		t.Fatalf("NewSyncer(valid) error = %v", err)
@@ -333,12 +333,12 @@ func TestNewSyncerValidation(t *testing.T) {
 		name string
 		cfg  Config
 	}{
-		{"missing endpoint", Config{AccessKey: "a", SecretKey: "s", Bucket: "chem-factory-assets"}},
-		{"endpoint without scheme", Config{Endpoint: "localhost:9000", AccessKey: "a", SecretKey: "s", Bucket: "chem-factory-assets"}},
-		{"endpoint with path", Config{Endpoint: "http://localhost:9000/bucket", AccessKey: "a", SecretKey: "s", Bucket: "chem-factory-assets"}},
-		{"endpoint non-http scheme", Config{Endpoint: "ftp://localhost:9000", AccessKey: "a", SecretKey: "s", Bucket: "chem-factory-assets"}},
-		{"missing access key", Config{Endpoint: "http://localhost:9000", SecretKey: "s", Bucket: "chem-factory-assets"}},
-		{"missing secret key", Config{Endpoint: "http://localhost:9000", AccessKey: "a", Bucket: "chem-factory-assets"}},
+		{"missing endpoint", Config{AccessKey: "a", SecretKey: "s", Bucket: "chem-factory"}},
+		{"endpoint without scheme", Config{Endpoint: "localhost:9000", AccessKey: "a", SecretKey: "s", Bucket: "chem-factory"}},
+		{"endpoint with path", Config{Endpoint: "http://localhost:9000/bucket", AccessKey: "a", SecretKey: "s", Bucket: "chem-factory"}},
+		{"endpoint non-http scheme", Config{Endpoint: "ftp://localhost:9000", AccessKey: "a", SecretKey: "s", Bucket: "chem-factory"}},
+		{"missing access key", Config{Endpoint: "http://localhost:9000", SecretKey: "s", Bucket: "chem-factory"}},
+		{"missing secret key", Config{Endpoint: "http://localhost:9000", AccessKey: "a", Bucket: "chem-factory"}},
 		{"missing bucket", Config{Endpoint: "http://localhost:9000", AccessKey: "a", SecretKey: "s"}},
 		{"invalid bucket", Config{Endpoint: "http://localhost:9000", AccessKey: "a", SecretKey: "s", Bucket: "Bad_Bucket"}},
 	}
@@ -366,10 +366,10 @@ func TestNewSyncerErrorsNeverContainSecrets(t *testing.T) {
 		name string
 		cfg  Config
 	}{
-		{"missing access key", Config{Endpoint: "http://localhost:9000", SecretKey: secret, Bucket: "chem-factory-assets"}},
-		{"missing secret key", Config{Endpoint: "http://localhost:9000", AccessKey: access, Bucket: "chem-factory-assets"}},
+		{"missing access key", Config{Endpoint: "http://localhost:9000", SecretKey: secret, Bucket: "chem-factory"}},
+		{"missing secret key", Config{Endpoint: "http://localhost:9000", AccessKey: access, Bucket: "chem-factory"}},
 		{"invalid bucket", Config{Endpoint: "http://localhost:9000", AccessKey: access, SecretKey: secret, Bucket: "Bad_Bucket"}},
-		{"invalid endpoint", Config{Endpoint: "http://localhost:9000/path", AccessKey: access, SecretKey: secret, Bucket: "chem-factory-assets"}},
+		{"invalid endpoint", Config{Endpoint: "http://localhost:9000/path", AccessKey: access, SecretKey: secret, Bucket: "chem-factory"}},
 	}
 	for _, tc := range cases {
 		_, err := NewSyncer(tc.cfg)
@@ -559,7 +559,7 @@ func (f *fakeStore) recordDeadline(ctx context.Context) {
 }
 
 func newTestSyncer(store objectStore) *Syncer {
-	return &Syncer{store: store, cfg: Config{Bucket: "chem-factory-assets"}}
+	return &Syncer{store: store, cfg: Config{Bucket: "chem-factory"}}
 }
 
 func TestSyncUploadsThenSkipsThenForces(t *testing.T) {
@@ -601,7 +601,7 @@ func TestSyncUploadsThenSkipsThenForces(t *testing.T) {
 		"landing/hero.SVG":         []byte("<svg/>"),
 	}
 	for key, want := range wantMeta {
-		id := "chem-factory-assets/" + key
+		id := "chem-factory/" + key
 		if got := store.meta[id]; got != want {
 			t.Errorf("%s meta = %+v, want %+v", key, got, want)
 		}
@@ -692,7 +692,7 @@ func TestSyncSkipsWhenRemoteETagIsUnquotedOrLowerCase(t *testing.T) {
 
 	sum := md5.Sum(data)
 	store := newFakeStore()
-	id := "chem-factory-assets/game/x.json"
+	id := "chem-factory/game/x.json"
 	store.objects[id] = object{ETag: hex.EncodeToString(sum[:]), Size: int64(len(data))}
 
 	s := newTestSyncer(store)
@@ -837,10 +837,10 @@ func TestMinioStoreStatMapsNotFound(t *testing.T) {
 	}
 	store := &minioStore{client: client}
 
-	if _, err := store.Stat(context.Background(), "chem-factory-assets", "game/missing.json"); !errors.Is(err, errObjectNotFound) {
+	if _, err := store.Stat(context.Background(), "chem-factory", "game/missing.json"); !errors.Is(err, errObjectNotFound) {
 		t.Errorf("Stat(404) error = %v, want errObjectNotFound", err)
 	}
-	_, err = store.Stat(context.Background(), "chem-factory-assets", "game/forbidden.json")
+	_, err = store.Stat(context.Background(), "chem-factory", "game/forbidden.json")
 	if err == nil {
 		t.Fatalf("Stat(403) error = nil, want access denied error")
 	}

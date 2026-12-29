@@ -6,7 +6,7 @@
  */
 
 export const DEFAULT_ASSET_BASE_URL =
-  "http://localhost:9000/chem-factory-assets"
+  "http://localhost:9000/chem-factory"
 export const DEFAULT_ROBOT_POLL_MS = 15_000
 
 function asTrimmedString(raw: unknown): string {
