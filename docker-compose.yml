@@ -1,30 +1,22 @@
+name: chem-factory-assets
 services:
-
-  mysql:
-    image: mysql:latest
+  minio:
+    image: cgr.dev/chainguard/minio@sha256:16b824a0016ffad3dfa8b059755f83800aa42ca68fe86f1782cabd0c5a16d322
+    command: server /data --console-address ":9001"
     environment:
-      MYSQL_ROOT_PASSWORD: root
-      MYSQL_DATABASE: chem-factory
-      MYSQL_USER: admin
-      MYSQL_PASSWORD: admin
+      MINIO_ROOT_USER: ${MINIO_ACCESS_KEY:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_SECRET_KEY:-minioadmin}
+      MINIO_API_CORS_ALLOW_ORIGIN: ${MINIO_API_CORS_ALLOW_ORIGIN:-http://localhost:5173,http://127.0.0.1:5173}
     ports:
-      - "3306:3306"
+      - "127.0.0.1:9000:9000"
+      - "127.0.0.1:9001:9001"
     volumes:
-      - mysql_data:/var/lib/mysql
-    networks:
-      - chem-factory
-
-  adminer:
-    image: adminer:latest
-    ports:
-      - "8080:8080"
-    networks:
-      - chem-factory
-
-networks:
-  chem-factory:
-    driver: bridge
-
+      - minio-data:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
 volumes:
-  mysql_data:
-    driver: local
+  minio-data:

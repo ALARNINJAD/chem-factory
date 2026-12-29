@@ -1,0 +1,27 @@
+info:
+  name: Add Favorite
+  type: http
+  seq: 1
+  description: >-
+    PUT /api/materials/1/favorite. Requires "Authorization: Bearer
+    {{access_token}}". No request body (any body is ignored). Path parameter
+    id is the material id (replace 1). Adds the material to the caller's
+    favorites; repeating the call is idempotent (200 unchanged). Favorites are
+    per user and show up as "favorite": true in inventory, market, mix and
+    robot-event responses for this caller only. Success 200 {"material_id":
+    1, "favorite": true, "message": "favorite added successfully"}. Errors:
+    400 "invalid material id", 401, 404 "material not found".
+
+http:
+  method: PUT
+  url: "{{base_url}}/api/materials/1/favorite"
+  headers:
+    - name: Authorization
+      value: Bearer {{access_token}}
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

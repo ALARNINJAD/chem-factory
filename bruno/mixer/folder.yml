@@ -1,0 +1,27 @@
+info:
+  name: mixer
+  type: folder
+  seq: 5
+  description: >-
+    Protected mixer (mixing) endpoints. Send "Authorization: Bearer
+    {{access_token}}". POST /api/mixer needs an idle owned mixer: pass an
+    optional mixer_id or omit it / send 0 to auto-pick the lowest-slot idle
+    owned mixer. A mixer is occupied from Mix until Pick, including while a
+    mix is ready; naming a mix does not free it. MixResponse adds mixer_id
+    (null for legacy mixes), duration_seconds, ready_at, material_id and
+    material metadata (material_type, material_logo, favorite, sold_count,
+    material_price). Unnamed mixes (is_new true) include suggested_price and
+    max_price (30 s discovery mix time); named mixes/naming responses omit
+    them. Naming price must be 1..max_price for the recipe and grants naming
+    XP = min(5000, mix_time * 5 + floor((priceA + priceB) / 2)); Pick grants
+    +material.MixTime XP. Errors use {"error", "message"}: 400 invalid input or body, 401 "missing
+    token" / "invalid token", 403 "forbidden" for mixes owned by another user
+    (Check/Pick/New Material), 404 "mix not found" / "material not found" /
+    "mixer not found", 409 "insufficient items", "mixer busy", "no idle
+    mixer", "inventory full" (Pick keeps the mix ready and the mixer
+    occupied), "material name already taken", "mix already named", 500
+    generic. An empty GET /api/mixer returns {"mixes": null}. The separate
+    "mixers" folder manages mixer slots and tier upgrades.
+
+request:
+  auth: inherit

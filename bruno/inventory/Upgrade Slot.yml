@@ -1,0 +1,27 @@
+info:
+  name: Upgrade Slot
+  type: http
+  seq: 3
+  description: >-
+    POST /api/inventory/slots/1/upgrade. Requires "Authorization: Bearer
+    {{access_token}}". No request body (any body is ignored). Path parameter
+    slot_index (replace 1) must be an owned slot index >= 1. Raises that
+    slot's capacity from 10 to 20 for 150 coins; empty, partial, full and
+    overfull legacy slots may all be upgraded. Success 200 {"message": "slot
+    upgraded successfully", "slot": {<SlotItem, same shape as in export>},
+    "cost": 150, "balance": 220}. Errors: 400 "invalid slot index", 401, 404
+    "slot not found", 409 "slot already upgraded" / "insufficient balance".
+
+http:
+  method: POST
+  url: "{{base_url}}/api/inventory/slots/1/upgrade"
+  headers:
+    - name: Authorization
+      value: Bearer {{access_token}}
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

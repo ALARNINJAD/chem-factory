@@ -1,0 +1,39 @@
+info:
+  name: Check
+  type: http
+  seq: 4
+  description: >-
+    POST /api/mixer/check. Requires "Authorization: Bearer {{access_token}}".
+    Body: id (mix id > 0); replace the placeholder value. Success 200
+    MixResponse with empty message: includes mixer_id (null for legacy mixes),
+    duration_seconds, ready_at, material_id, material_type, material_logo,
+    favorite, sold_count and material_price; remaining_seconds is computed
+    from the mix's effective duration (stored duration_seconds, legacy
+    fallback) and is 0 once ready. For an unnamed recipe (is_new true) the
+    response includes suggested_price and max_price (ingredient prices + 30 s
+    discovery mix time) with zero meta (material_price 0); named mixes omit
+    suggested_price/max_price. Errors: 400 "invalid mix id" or invalid body, 401, 403
+    "forbidden" for a mix owned by another user, 404 "mix not found" /
+    "material not found".
+
+http:
+  method: POST
+  url: "{{base_url}}/api/mixer/check"
+  headers:
+    - name: Content-Type
+      value: application/json
+    - name: Authorization
+      value: Bearer {{access_token}}
+  body:
+    type: json
+    data: |-
+      {
+          "id": 1
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

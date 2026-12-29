@@ -1,0 +1,44 @@
+info:
+  name: Set For Sell
+  type: http
+  seq: 3
+  description: >-
+    POST /api/market/set-for-sell. Requires "Authorization: Bearer
+    {{access_token}}". Body: material_id (> 0), amount (1..10); replace the
+    placeholder values (amount must be 1..10). Consumes the items from
+    inventory slots and adds them to the caller's listing for that material
+    (a seller may list at most 10 units per material). Economy v2 Workshop
+    NPC buyer: the listing is auto-bought by the Workshop at material.Price
+    after 20 seconds unless a player buys it first; every upload -- new
+    listing or adding units to an existing one -- resets the 20-second timer
+    for the whole combined listing. Admin listings and legacy listings with a
+    null due time are never auto-bought. Success 200 {"message": "item listed for sale
+    successfully"}. Errors: 400 "invalid material id" / "invalid market
+    amount" (message "amount must be between 1 and 10") / invalid body, 401,
+    404 "material not found", 409 "insufficient items" (not enough units in
+    slots), "listing limit reached" (listing would exceed 10 units), "no free
+    market spaces" (new listing while all 10/20 spaces are in use); any 409
+    rolls back and restores the consumed items.
+
+http:
+  method: POST
+  url: "{{base_url}}/api/market/set-for-sell"
+  headers:
+    - name: Content-Type
+      value: application/json
+    - name: Authorization
+      value: Bearer {{access_token}}
+  body:
+    type: json
+    data: |-
+      {
+          "material_id": 1,
+          "amount": 1
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

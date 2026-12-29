@@ -1,0 +1,29 @@
+info:
+  name: Export
+  type: http
+  seq: 1
+  description: >-
+    GET /api/market/export. Requires "Authorization: Bearer {{access_token}}".
+    Success 200: market_slots_used (number of market rows owned by the
+    caller), market_slots_total (10 or 20), market_expansion_cost (500 when
+    total is 10, null when 20), and market_list (null when empty). Each
+    listing has id, user_id, material_id, username, material_name, amount,
+    price, date_time, material_type, material_logo, favorite (the requesting
+    user's favorite state), sold_count, material_price. Admin listings have
+    user_id 0 and empty username and are excluded from the caller's usage
+    count and never auto-bought. The internal Workshop due time (npc_buy_at)
+    is never exposed. Errors: 401, 404 "material not found" / "user not found".
+
+http:
+  method: GET
+  url: "{{base_url}}/api/market/export"
+  headers:
+    - name: Authorization
+      value: Bearer {{access_token}}
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

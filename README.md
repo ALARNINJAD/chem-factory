@@ -1,168 +1,179 @@
-# Chem-Factory
+# Chem Factory
 
-A modular Go REST API for a chemistry game engine — manage materials, mix them into new discoveries, track inventory, and trade on a market.
+A cozy chemistry sandbox game: mix ingredients in owned mixers to discover new
+materials, track them in slot-based inventory, trade on a shared market, and
+watch a robot keep the workshop running. This monorepo holds the Go REST API
+(Gin + GORM + SQLite, JWT auth, economy v2) and the React 19 / Vite 8 / Three.js
+3D hub frontend, plus the generated pixel-art and 3D assets and the tools that
+build and verify them.
 
-## Overview
+## Repository layout
 
-Chem-Factory is a backend service that models a sandbox chemistry world. Players can:
+```
+chem-factory/
+├── backend/            # Go API (module chem-factory): main.go (serve|migrate|seed),
+│                       #   cmd/{server,migration,seed,assets}, .env(.example), sqlite.db
+├── frontend/           # Vite 8 + React 19 + TypeScript + Tailwind v4 + pnpm
+│                       #   dev proxy /api → http://127.0.0.1:8090
+├── assets/             # generated game/ + landing/ pixel art and 3D models
+│                       #   (uploaded to MinIO via backend cmd/assets)
+├── tools/
+│   ├── asset-gen/      # Python pixel-art generators + verifiers (stdlib only)
+│   └── asset3d/        # Node 3D model generator + verifier
+├── bruno/              # Bruno OpenCollection covering every HTTP endpoint
+├── docs/
+│   ├── backend.md      # backend reference: API overview, config, MinIO runbook, dev notes
+│   ├── design/         # design docs 01–04 + frontend docs (HUB-VISUAL-RULES, cozy-gameplay-ux)
+│   └── superpowers/    # plans and specs
+├── .agents/            # agent skills
+├── docker-compose.yml  # MinIO only (service "minio", 127.0.0.1:9000 API / :9001 console)
+├── AGENTS.md           # repo rules for agents (API collection sync, graphify tooling)
+├── Makefile            # shortcut targets (see `make help`)
+└── README.md
+```
 
-- **Register and authenticate** via JWT tokens
-- **Mix** two ingredients in the mixer to discover new materials
-- **Track inventory** of discovered and owned materials
-- **Buy and sell** materials on a shared market
-- **Discover** all known materials and their mix results
+## Prerequisites
 
-The service is built with [Gin](https://github.com/gin-gonic/gin), [GORM](https://gorm.io), and SQLite.
+- **Go 1.25.3+** (matches the `go` directive in `backend/go.mod`)
+- **Node.js 20.19+ or 22.12+** and **pnpm** (frontend uses Vite 8 / React 19)
+- **Docker** (optional) — only to serve assets locally from MinIO
+- **Python 3** (optional) — only for the asset generators/verifiers in `tools/asset-gen/`
+- **Node.js** — for `tools/asset3d/` scripts (same Node install as the frontend)
 
-## Features
+No external database is needed: the backend uses SQLite at `backend/sqlite.db`.
 
-- JWT-based authentication (register + login)
-- Material mixing with discovery of new materials
-- Per-user inventory management
-- Shared market with buy/sell endpoints
-- Database migrations and seeding (materials + shop materials)
-- Modular architecture (domain, adapter, handler, bootstrap per feature)
+## Quick start (from the repo root)
 
-## Quick start
-
-### Prerequisites
-
-- **Go 1.25.3+**
-- No external database required (uses SQLite)
-
-### Setup
+### 1. Backend environment
 
 ```bash
-# Clone and enter the project
-git clone <repo-url> && cd Chem-Factory
-
-# Configure environment
+cd backend
 cp .env.example .env
-# Edit .env if needed (PORT, SECRET_KEY)
+openssl rand -hex 32   # paste the output as SECRET_KEY in backend/.env
 ```
 
-### Migrate the database
+Then edit `backend/.env`:
+
+- `SECRET_KEY=<the 32+ char hex string>` — required; the placeholder in `.env.example` is rejected at startup, and `migrate` / `seed` validate it too.
+- `CORS_ALLOWED_ORIGINS=http://localhost:5173,http://127.0.0.1:5173` — comma-separated exact origins; empty denies all cross-origin browser requests.
+- Defaults already set: `PORT=8090`, `DB_PATH=sqlite.db`, `HOST=127.0.0.1`, plus working `MINIO_*` development values (`minioadmin`), so the game server runs without MinIO or Docker.
+
+### 2. Assets (optional — MinIO)
 
 ```bash
+# from the repo root (run `cd ..` first if your shell is still in backend/ from step 1)
+docker compose up -d
+
+# upload the generated assets (idempotent; creates the bucket + public-read policy)
+(cd backend && go run ./cmd/assets sync ../assets)
+```
+
+MinIO serves the S3 API at `http://localhost:9000` and a web console at
+`http://localhost:9001` (both on loopback only). Stop it with `docker compose down`
+(add `-v` to delete stored objects). Re-run sync with `--force` to re-upload
+everything, or `go run ./cmd/assets policy` (both from `backend/`) to re-apply the bucket policy only.
+
+Without MinIO the game still works: the frontend falls back to procedural
+pixel art for missing assets. The API server never talks to MinIO.
+
+### 3. Migrate, seed, serve the API
+
+From the repo root (the step 2 block leaves your shell there):
+
+```bash
+cd backend
 go run main.go migrate
-```
-
-### Seed the database
-
-```bash
 go run main.go seed
-```
-
-### Start the server
-
-```bash
 go run main.go serve
 ```
 
-The API is now running at `http://localhost:8090`.
+- `migrate` creates/updates the SQLite schema and backfills legacy data (additive and idempotent).
+- `seed` inserts the 9 default materials and 5 admin shop listings (idempotent).
+- `serve` listens on `http://127.0.0.1:8090` and starts the Workshop NPC buyer worker.
 
-### Verify
+### 4. Run the frontend
+
+In a second terminal, from the repo root:
 
 ```bash
-curl http://localhost:8090/api/mixer
+cd frontend
+pnpm install
+pnpm dev
 ```
 
-Or open [api-collection/](api-collection/) in [Bruno](https://www.usebruno.com/) (OpenCollection YAML).
+The app is served at **http://127.0.0.1:5173** (also reachable as
+`http://localhost:5173`) and the Vite dev proxy forwards `/api` to
+`http://127.0.0.1:8090`. If the API is not running, the UI still loads but
+registration/login and data requests fail with a 502 from the proxy.
 
-## Configuration
+Optional overrides live in `frontend/.env.local` (see `frontend/.env.example`):
+`VITE_API_BASE_URL`, `VITE_ASSET_BASE_URL`, `VITE_ROBOT_POLL_MS`.
 
-Environment variables (loaded from `.env`):
+Frontend scripts (run from `frontend/`): `pnpm dev`, `pnpm build`, `pnpm preview`,
+`pnpm lint`, `pnpm format`, `pnpm typecheck`, `pnpm test`, `pnpm e2e` — the same
+commands the Make targets wrap.
 
-| Variable     | Purpose                        | Default    | Required |
-| ------------ | ------------------------------ | ---------- | -------- |
-| `PORT`       | Port the HTTP server listens on | `8090`     | Yes      |
-| `SECRET_KEY` | JWT signing secret             | `SecretKey`| Yes      |
+### shadcn/ui
 
-## API Overview
+Configuration lives in `frontend/components.json` (`base-nova` style with Base UI,
+CSS variables, `@/*` alias → `src/*`, Lucide icons); theme tokens are in
+`frontend/src/index.css`. Add components from `frontend/` with
+`pnpm dlx shadcn@latest add <component>`.
 
-All endpoints are under `/api`. Endpoints marked 🔒 require a valid JWT `Authorization` header.
+## Makefile shortcuts
 
-### Auth
+Run `make help` at the repo root to list every target with a short description.
 
-| Method | Endpoint              | Auth | Description              |
-| ------ | --------------------- | ---- | ------------------------ |
-| POST   | `/auth/register`      |      | Register a new user      |
-| POST   | `/auth/login`         |      | Log in and get a JWT     |
+| Area | Targets |
+| --- | --- |
+| Setup | `install` (`pnpm install`) |
+| Test | `test` (`test-backend` + `test-frontend`), `test-backend` (`go test ./...`), `test-frontend` (`pnpm test`) |
+| Quality | `typecheck`, `lint`, `format` (frontend) |
+| Build | `build` (`build-backend` + `build-frontend`), `build-backend` (`go build ./...`), `build-frontend` (`pnpm build`) |
+| Assets | `assets-up`, `assets-down`, `assets-sync`, `assets-policy`, `assets-verify` |
+| Database | `migrate`, `seed` |
+| Dev | `dev-backend`, `dev-frontend` |
 
-### User 🔒
+`dev-backend` and `dev-frontend` are long-running; run them in separate terminals.
+Backend live reload with [air](https://github.com/air-verse/air) is also available
+(`cd backend && air`, configured by `backend/.air.toml`).
 
-| Method | Endpoint         | Description     |
-| ------ | ---------------- | --------------- |
-| GET    | `/user/profile`  | Get profile     |
+## Asset tooling
 
-### Mixer 🔒
+Generated assets are committed under `assets/game/` and `assets/landing/`. They
+are deterministic and stdlib-only to regenerate:
 
-| Method | Endpoint        | Description                        |
-| ------ | --------------- | ---------------------------------- |
-| POST   | `/mixer`        | Mix two ingredients                |
-| POST   | `/mixer/check`  | Check mix result without mixing    |
-| GET    | `/mixer`        | List all known mixes               |
-| PATCH  | `/mixer/new`    | Create a new material              |
-| PATCH  | `/mixer`        | Pick up a discovered material      |
-
-### Inventory 🔒
-
-| Method | Endpoint          | Description              |
-| ------ | ----------------- | ------------------------ |
-| GET    | `/inventory/export` | Export inventory        |
-
-### Market 🔒
-
-| Method | Endpoint            | Description              |
-| ------ | ------------------- | ------------------------ |
-| GET    | `/market/export`    | List all market items    |
-| POST   | `/market/buy`       | Buy an item from market  |
-| POST   | `/market/set-for-sell` | List an item for sale  |
-
-## Project structure
-
-```
-cmd/
-  server/       HTTP server entrypoint
-  migration/    Database migration runner
-  seed/         Database seeder (materials, shop items)
-internal/
-  domain/       Domain models (user, material, inventory, market, mixer)
-  gateway/http/ HTTP routing, middleware, request handling
-  modules/      Feature modules (auth, user, inventory, market, mixer, material)
-    auth/       Auth adapter, core, bootstrap
-    user/       User adapter, handler, bootstrap
-    inventory/  Inventory adapter, handler, bootstrap
-    market/     Market adapter, handler, bootstrap
-    mixer/      Mixer adapter, handler, bootstrap
-    material/   Material adapter
-pkg/
-  constants/    Shared constants
-  dto/          Data transfer objects
-  hash/         Hashing utilities
-  help/         Helper/convert utilities
-  jwt/          JWT utilities
-  lang/         Language utilities
-  material/     Default material definitions (JSON)
-  reedam/       Error/HTTP re-export helpers
-utils/
-  sqlite/       SQLite connection setup
-api-collection/ Bruno OpenCollection (auth, user, inventory, market, mixer)
-docs/           Additional documentation
+```bash
+# from the repo root
+python3 tools/asset-gen/verify_assets.py       # P0 pixel-art gate
+python3 tools/asset-gen/verify_p1_missing.py   # P1 live-hub gate
+node tools/asset3d/verify_assets.mjs           # v2 GLB models + PNG textures gate
 ```
 
-## Development
+See [tools/asset-gen/README.md](tools/asset-gen/README.md) for the generators,
+options, and output mapping. Asset uploads use `go run ./cmd/assets sync ../assets`
+(from `backend/`); see the [MinIO runbook](docs/backend.md#assets-minio) for
+buckets, policy, CORS, and production credential rules.
 
-- **Run with live reload** (if [air](https://github.com/air-verse/air) is installed):
+## Documentation
 
-  ```bash
-  air
-  ```
+- [docs/backend.md](docs/backend.md) — backend API overview, configuration table, MinIO runbook, project structure, development notes
+- [bruno/](bruno/) — Bruno OpenCollection covering every endpoint (protected requests use `Authorization: Bearer {{access_token}}`)
+- [docs/design/](docs/design/) — architecture and behavior design docs:
+  [01-foundation.md](docs/design/01-foundation.md),
+  [02-behavior-data.md](docs/design/02-behavior-data.md),
+  [03-gameplay-backend.md](docs/design/03-gameplay-backend.md),
+  [04-economy-v2.md](docs/design/04-economy-v2.md) (binding economy spec),
+  [04-gameplay-frontend.md](docs/design/04-gameplay-frontend.md),
+  [HUB-VISUAL-RULES.md](docs/design/HUB-VISUAL-RULES.md),
+  [cozy-gameplay-ux.md](docs/design/cozy-gameplay-ux.md)
+- [AGENTS.md](AGENTS.md) — repo rules for agents (keep `bruno/` in sync on API changes)
+- `frontend/design-previews/` — Three.js design directions and the asset manifest
 
-  See [.air.toml](.air.toml) for configuration.
+## Git
 
-- **API collection**: [api-collection/](api-collection/) is a Bruno OpenCollection. Open it in Bruno to exercise endpoints; keep it updated when the HTTP API changes.
-
-## License
-
-TODO: Add license
+This directory is not a git repository yet; run `git init` at the repo root when
+ready. The root `.gitignore` covers both apps (`.env*` except `.env.example`,
+SQLite files, `node_modules`, `dist`, `tmp`, `graphify-out`, logs, editor files,
+`.superpowers`). There is one root `.gitignore`; `backend/` and `frontend/` have
+no per-app ignore files.

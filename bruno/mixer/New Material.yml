@@ -1,0 +1,76 @@
+info:
+  name: New Material
+  type: http
+  seq: 5
+  description: >-
+    PATCH /api/mixer/new. Requires "Authorization: Bearer {{access_token}}".
+    Body: id (mix id > 0), name (1-50 characters), price (1..max_price for
+    the recipe), mix_time (1..3600 seconds), optional type ("solid" | "gas" |
+    "liquid"; default "solid"), optional logo (10x10 grid of "#rrggbb"
+    colors; uppercase hex is accepted and stored lowercase; omit or send null
+    to use the deterministic default logo for the name), optional favorite
+    (default false; true adds the new material to the caller's favorites in
+    the same transaction). Fair price bounds (Economy v2): max_price =
+    clamp((priceA + priceB) * 3 + mix_time * 2, 25, 100000) and suggested
+    price for reference = clamp((priceA + priceB) * 2 + mix_time * 2, 10,
+    max_price), using the recipe's two ingredient prices and the submitted
+    mix_time. price: 0 and any price above max_price are rejected with 400
+    "invalid material price" ("material price is not valid"). The example
+    body uses price 25 (always within 1..max_price since max_price >= 25) and
+    mix_time 10; the actual max depends on the recipe's ingredient prices, so
+    check suggested_price / max_price from GET /api/mixer, POST /api/mixer or
+    POST /api/mixer/check first. The example includes a uniform 10x10
+    "#7c5cff" logo; replace it with a custom grid or remove "logo". Names the
+    mix's recipe without consuming the mix or freeing its mixer (the mix
+    stays until picked). Grants naming XP = min(5000, mix_time * 5 +
+    floor((priceA + priceB) / 2)) (e.g. water 5 + dirt 15, 30 s -> 160 XP).
+    Success 200 MixResponse with message "material named successfully" (the
+    recipe now resolves, so material_id and meta are filled: material_type,
+    material_logo, favorite, sold_count, material_price = the new price;
+    suggested_price/max_price are omitted for named responses;
+    mixer_id/duration_seconds still describe the same mix). Errors: 400
+    "invalid mix id" / "invalid material name" / "invalid material price" /
+    "invalid material mix time" / "invalid material type" / "invalid material
+    logo" / invalid body, 401, 403 "forbidden" for a mix owned by another
+    user, 404 "mix not found" / "material not found", 409 "material name
+    already taken" (duplicate material name) / "mix already named" (the
+    recipe is already named).
+
+http:
+  method: PATCH
+  url: "{{base_url}}/api/mixer/new"
+  headers:
+    - name: Content-Type
+      value: application/json
+    - name: Authorization
+      value: Bearer {{access_token}}
+  body:
+    type: json
+    data: |-
+      {
+          "id": 1,
+          "name": "my_material",
+          "price": 25,
+          "mix_time": 10,
+          "type": "solid",
+          "logo": [
+              ["#7c5cff", "#7c5cff", "#7c5cff", "#7c5cff", "#7c5cff", "#7c5cff", "#7c5cff", "#7c5cff", "#7c5cff", "#7c5cff"],
+              ["#7c5cff", "#7c5cff", "#7c5cff", "#7c5cff", "#7c5cff", "#7c5cff", "#7c5cff", "#7c5cff", "#7c5cff", "#7c5cff"],
+              ["#7c5cff", "#7c5cff", "#7c5cff", "#7c5cff", "#7c5cff", "#7c5cff", "#7c5cff", "#7c5cff", "#7c5cff", "#7c5cff"],
+              ["#7c5cff", "#7c5cff", "#7c5cff", "#7c5cff", "#7c5cff", "#7c5cff", "#7c5cff", "#7c5cff", "#7c5cff", "#7c5cff"],
+              ["#7c5cff", "#7c5cff", "#7c5cff", "#7c5cff", "#7c5cff", "#7c5cff", "#7c5cff", "#7c5cff", "#7c5cff", "#7c5cff"],
+              ["#7c5cff", "#7c5cff", "#7c5cff", "#7c5cff", "#7c5cff", "#7c5cff", "#7c5cff", "#7c5cff", "#7c5cff", "#7c5cff"],
+              ["#7c5cff", "#7c5cff", "#7c5cff", "#7c5cff", "#7c5cff", "#7c5cff", "#7c5cff", "#7c5cff", "#7c5cff", "#7c5cff"],
+              ["#7c5cff", "#7c5cff", "#7c5cff", "#7c5cff", "#7c5cff", "#7c5cff", "#7c5cff", "#7c5cff", "#7c5cff", "#7c5cff"],
+              ["#7c5cff", "#7c5cff", "#7c5cff", "#7c5cff", "#7c5cff", "#7c5cff", "#7c5cff", "#7c5cff", "#7c5cff", "#7c5cff"],
+              ["#7c5cff", "#7c5cff", "#7c5cff", "#7c5cff", "#7c5cff", "#7c5cff", "#7c5cff", "#7c5cff", "#7c5cff", "#7c5cff"]
+          ],
+          "favorite": true
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

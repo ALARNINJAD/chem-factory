@@ -1,0 +1,26 @@
+info:
+  name: Shelves
+  type: http
+  seq: 2
+  description: >-
+    POST /api/inventory/shelves. Requires "Authorization: Bearer
+    {{access_token}}". No request body (any body is ignored). Buys the next
+    shelf of 10 empty slots: slots 11..20 cost 300, slots 21..30 cost 600;
+    maximum 30 slots. Success 200 {"message": "shelf purchased successfully",
+    "slots_added": 10, "slots_total": 20, "shelves_owned": 1, "cost": 300,
+    "balance": 200, "next_shelf_cost": 600}. Errors: 401, 409 "max inventory
+    shelves reached" / "insufficient balance".
+
+http:
+  method: POST
+  url: "{{base_url}}/api/inventory/shelves"
+  headers:
+    - name: Authorization
+      value: Bearer {{access_token}}
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

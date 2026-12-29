@@ -1,0 +1,680 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chem-Factory — Three.js Playable Pixel-Art Directions (Preview)</title>
+<meta name="description" content="Preview-only contact sheet: three pixel-art Three.js directions for Chem-Factory (landing + playable hub).">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Silkscreen:wght@400;700&family=Pixelify+Sans:wght@400..700&family=VT323&family=Nunito:wght@500;600;700;800&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#0e0f11; --bg-2:#141619; --card:#181b1f; --card-2:#1d2126;
+    --ink:#efede8; --muted:#a3a8ae; --faint:#747a81; --line:rgba(255,255,255,.09);
+    --radius:14px;
+    --font-body:"Nunito", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --font-mono:"IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+    --font-pixel-display:"Press Start 2P", "Silkscreen", ui-monospace, monospace;
+    --font-pixel-ui:"Pixelify Sans", "IBM Plex Mono", ui-monospace, monospace;
+    --font-silk:"Silkscreen", "Press Start 2P", ui-monospace, monospace;
+    --font-vt:"VT323", "IBM Plex Mono", ui-monospace, monospace;
+  }
+  *{box-sizing:border-box}
+  html,body{overflow-x:hidden}
+  .card,.step,.shot,.choose a,.demo-panel{min-width:0}
+  .card code,.card .mono,.card p,.card li{overflow-wrap:anywhere}
+  html{scroll-behavior:smooth; scroll-padding-top:72px}
+  body{
+    margin:0; background:var(--bg); color:var(--ink);
+    font-family:var(--font-body); font-size:16px; line-height:1.55;
+    -webkit-font-smoothing:antialiased;
+  }
+  body::before{
+    content:""; position:fixed; inset:0; pointer-events:none; z-index:0; opacity:.05;
+    background-image:linear-gradient(rgba(255,255,255,.6) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.6) 1px, transparent 1px);
+    background-size:32px 32px;
+    mask-image:linear-gradient(to bottom, rgba(0,0,0,.9), transparent 60%);
+  }
+  a{color:inherit}
+  img{display:block; max-width:100%}
+  .wrap{width:min(1240px, calc(100% - 40px)); margin:0 auto; position:relative; z-index:1}
+  .mono{font-family:var(--font-mono)}
+
+  /* top bar */
+  .topbar{
+    position:sticky; top:0; z-index:50; backdrop-filter:blur(10px);
+    background:rgba(14,15,17,.82); border-bottom:1px solid var(--line);
+  }
+  .topbar .wrap{display:flex; align-items:center; gap:18px; height:58px}
+  .brand{display:flex; align-items:center; gap:10px; font-family:var(--font-silk); font-weight:700; font-size:13px; letter-spacing:.04em; text-transform:uppercase; text-decoration:none; white-space:nowrap}
+  .brand i{display:inline-block; width:12px; height:12px; background:#f2b33d; box-shadow:4px 0 0 #e08a2c, 0 4px 0 #6b4426, 4px 4px 0 #241a14; border:2px solid #241a14}
+  .topnav{display:flex; gap:4px; margin-left:auto; overflow-x:auto; scrollbar-width:none; flex:1 1 0; min-width:0; justify-content:flex-end}
+  .brand{flex:0 0 auto}
+  .topnav::-webkit-scrollbar{display:none}
+  .topnav a{font-size:13px; font-weight:700; text-decoration:none; color:var(--muted); padding:7px 11px; border-radius:8px; white-space:nowrap}
+  .topnav a:hover{color:var(--ink); background:rgba(255,255,255,.06)}
+  .topnav a .dot{display:inline-block; width:7px; height:7px; border-radius:2px; margin-right:6px; vertical-align:1px}
+
+  /* hero */
+  .hero{padding:64px 0 34px}
+  .eyebrow{font-family:var(--font-mono); font-size:12px; letter-spacing:.14em; text-transform:uppercase; color:var(--faint); margin:0 0 14px}
+  .eyebrow b{color:#f2b33d; font-weight:600}
+  h1{font-size:clamp(34px, 5vw, 60px); line-height:1.02; letter-spacing:-.025em; margin:0 0 18px; font-weight:800; max-width:19ch}
+  h1 em{font-style:normal; color:#b6f24a}
+  .lede{font-size:clamp(16px, 1.6vw, 19px); color:var(--muted); max-width:74ch; margin:0 0 22px}
+  .chips{display:flex; flex-wrap:wrap; gap:8px}
+  .chip{font-family:var(--font-mono); font-size:12px; padding:6px 11px; border:1px solid var(--line); border-radius:999px; color:var(--muted); background:var(--bg-2)}
+  .chip b{color:var(--ink); font-weight:600}
+
+  /* choose cards */
+  .choose{display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:16px; margin:34px 0 8px}
+  .choose a{
+    display:block; text-decoration:none; background:var(--card); border:1px solid var(--line);
+    border-radius:var(--radius); padding:20px 20px 18px; position:relative; overflow:hidden;
+    transition:transform .15s ease, border-color .15s ease;
+  }
+  .choose a:hover{transform:translateY(-3px); border-color:var(--accent)}
+  .choose a::after{content:""; position:absolute; left:0; right:0; top:0; height:4px; background:var(--accent)}
+  .choose .letter{
+    width:42px; height:42px; display:grid; place-items:center; font-family:var(--font-pixel-display);
+    font-size:18px; color:var(--accent-ink); background:var(--accent); border:3px solid var(--accent-line, #000);
+    box-shadow:4px 4px 0 rgba(0,0,0,.45); margin-bottom:14px;
+  }
+  .choose h3{margin:0 0 4px; font-size:21px; letter-spacing:-.01em}
+  .choose .sub{font-family:var(--font-mono); font-size:12px; color:var(--faint); margin:0 0 10px}
+  .choose p{margin:0 0 14px; color:var(--muted); font-size:14.5px}
+  .choose .vote{font-family:var(--font-mono); font-size:12px; font-weight:600; color:var(--accent); letter-spacing:.04em; text-transform:uppercase}
+  .choose .vote::after{content:" →"}
+
+  /* sections */
+  section.block{padding:54px 0 10px}
+  .rule{height:1px; background:var(--line); margin:46px 0 0}
+  .sec-head{display:flex; align-items:flex-end; flex-wrap:wrap; gap:12px 18px; margin-bottom:22px}
+  .sec-kicker{font-family:var(--font-mono); font-size:12px; letter-spacing:.14em; text-transform:uppercase; color:var(--faint)}
+  .sec-head h2{margin:0; font-size:clamp(26px, 3.2vw, 38px); letter-spacing:-.02em; line-height:1.08}
+  .sec-head p{margin:0; color:var(--muted); max-width:66ch}
+
+  /* direction */
+  .dir{padding-top:58px}
+  .dir-head{display:grid; grid-template-columns:auto 1fr auto; gap:18px 22px; align-items:center; margin-bottom:26px}
+  .dir-badge{
+    width:74px; height:74px; display:grid; place-items:center; font-family:var(--font-pixel-display);
+    font-size:30px; color:var(--accent-ink); background:var(--accent);
+    border:4px solid var(--accent-line); box-shadow:6px 6px 0 rgba(0,0,0,.5);
+  }
+  .dir-title h2{margin:0 0 4px; font-size:clamp(28px, 3.6vw, 44px); letter-spacing:-.025em; line-height:1.02}
+  .dir-title .alt{font-family:var(--font-mono); font-size:13px; color:var(--faint); margin:0 0 8px}
+  .dir-title .mood{margin:0; font-size:17px; font-weight:600; color:var(--dir-text, var(--ink)); font-style:italic}
+  .verdict{
+    text-align:right; font-family:var(--font-mono); font-size:12px; color:var(--muted);
+    border:1px dashed var(--line); border-radius:10px; padding:10px 12px; max-width:230px;
+  }
+  .verdict b{display:block; font-family:var(--font-silk); font-size:16px; letter-spacing:.04em; color:var(--accent); margin-bottom:4px; text-transform:uppercase}
+
+  .shots{display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:18px}
+  .shot{margin:0; background:var(--card); border:1px solid var(--line); border-radius:var(--radius); overflow:hidden}
+  .shot a{display:block; position:relative}
+  .shot img{width:100%; height:auto; aspect-ratio:1344/768; object-fit:cover}
+  .shot a::after{
+    content:"Open full size ↗"; position:absolute; right:10px; bottom:10px; font-family:var(--font-mono);
+    font-size:11px; padding:5px 9px; border-radius:7px; background:rgba(10,11,13,.82); color:#fff;
+    border:1px solid rgba(255,255,255,.16); opacity:0; transition:opacity .15s ease;
+  }
+  .shot a:hover::after, .shot a:focus-visible::after{opacity:1}
+  .shot figcaption{display:flex; align-items:center; gap:10px; padding:12px 14px; font-size:14px; color:var(--muted); border-top:1px solid var(--line)}
+  .shot figcaption b{font-family:var(--font-mono); font-size:11px; letter-spacing:.1em; text-transform:uppercase; color:var(--accent-ink); background:var(--accent); padding:3px 7px; border-radius:4px; white-space:nowrap}
+
+  .stations{display:flex; flex-wrap:wrap; gap:8px; margin:18px 0 0}
+  .stations span{font-family:var(--font-mono); font-size:12px; padding:6px 10px; border-radius:8px; background:var(--bg-2); border:1px solid var(--line); color:var(--muted)}
+  .stations span b{color:var(--ink); font-weight:600}
+  .stations span i{font-style:normal; color:var(--accent); margin:0 4px}
+
+  .grid{display:grid; grid-template-columns:repeat(12, minmax(0, 1fr)); gap:16px; margin-top:18px}
+  .card{background:var(--card); border:1px solid var(--line); border-radius:var(--radius); padding:18px 20px 18px}
+  .card h4{margin:0 0 12px; font-family:var(--font-mono); font-size:11.5px; letter-spacing:.12em; text-transform:uppercase; color:var(--faint); font-weight:600; display:flex; align-items:center; gap:8px}
+  .card h4::before{content:""; width:6px; height:6px; background:var(--accent); border-radius:1px}
+  .card p{margin:0 0 8px; font-size:14.5px; color:var(--muted)}
+  .card p:last-child{margin-bottom:0}
+  .card p b, .card li b{color:var(--ink); font-weight:700}
+  .card ul{margin:0; padding:0 0 0 18px; font-size:14.5px; color:var(--muted)}
+  .card li{margin:0 0 6px}
+  .card li::marker{color:var(--accent)}
+  .span-5{grid-column:span 5} .span-7{grid-column:span 7} .span-6{grid-column:span 6} .span-4{grid-column:span 4} .span-8{grid-column:span 8} .span-12{grid-column:span 12}
+
+  .swatches{display:grid; grid-template-columns:repeat(auto-fit, minmax(118px, 1fr)); gap:10px}
+  .sw{border:1px solid var(--line); border-radius:10px; overflow:hidden; background:var(--bg-2)}
+  .sw i{display:block; height:54px; border-bottom:1px solid var(--line)}
+  .sw div{padding:8px 9px 9px}
+  .sw code{display:block; font-family:var(--font-mono); font-size:12px; color:var(--ink); font-weight:600}
+  .sw small{display:block; font-size:11.5px; line-height:1.3; color:var(--faint); margin-top:2px}
+
+  .type-row{display:flex; flex-direction:column; gap:12px}
+  .type-row .t{display:grid; grid-template-columns:132px 1fr; gap:12px; align-items:baseline; border-bottom:1px dashed var(--line); padding-bottom:11px}
+  .type-row .t:last-child{border-bottom:0; padding-bottom:0}
+  .type-row .role{font-family:var(--font-mono); font-size:11px; letter-spacing:.08em; text-transform:uppercase; color:var(--faint)}
+  .type-row .sample{font-size:15px; color:var(--muted)}
+  .type-row .sample b{color:var(--ink); font-weight:400}
+  .type-row .meta{display:block; font-family:var(--font-mono); font-size:11.5px; color:var(--faint); margin-top:3px}
+
+  .demo-btn{
+    display:inline-flex; align-items:center; justify-content:center; gap:8px; font-weight:800; font-size:15px;
+    padding:11px 22px; border-radius:var(--btn-radius); border:var(--btn-border); background:var(--btn-bg); color:var(--btn-ink);
+    box-shadow:var(--btn-shadow); font-family:var(--btn-font); letter-spacing:.02em; margin:2px 8px 10px 0;
+  }
+  .demo-panel{
+    border-radius:var(--panel-radius); border:var(--panel-border); background:var(--panel-bg); color:var(--panel-ink);
+    padding:14px 16px; box-shadow:var(--panel-shadow); font-family:var(--panel-font); font-size:14px; margin-bottom:12px;
+  }
+  .demo-panel small{display:block; font-family:var(--font-mono); font-size:11px; opacity:.72; margin-top:3px}
+
+  .pc{display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:16px; margin-top:18px}
+  .pc .card.pros{border-color:rgba(110,220,140,.22)}
+  .pc .card.pros h4::before{background:#6edc8c}
+  .pc .card.cons{border-color:rgba(255,130,110,.2)}
+  .pc .card.cons h4::before{background:#ff826e}
+  .pc .card{background:var(--card)}
+
+  /* shared sections */
+  .flow{display:grid; grid-template-columns:repeat(5, minmax(0, 1fr)); gap:12px; margin-top:18px}
+  .step{background:var(--card); border:1px solid var(--line); border-radius:var(--radius); padding:16px}
+  .step .n{font-family:var(--font-pixel-display); font-size:13px; color:#f2b33d; margin-bottom:10px}
+  .step h5{margin:0 0 6px; font-size:16px}
+  .step p{margin:0; font-size:13.5px; color:var(--muted)}
+  .twocol{display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:16px; margin-top:18px}
+  .stackchips{display:flex; flex-wrap:wrap; gap:8px; margin:0 0 12px}
+  .stackchips code{font-family:var(--font-mono); font-size:12.5px; padding:6px 10px; border-radius:8px; background:var(--bg-2); border:1px solid var(--line); color:#d8d4cc}
+  .stackchips code.hot{border-color:rgba(182,242,74,.4); color:#b6f24a}
+  .budget{display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:10px; margin-top:12px}
+  .budget div{background:var(--bg-2); border:1px solid var(--line); border-radius:10px; padding:11px 12px}
+  .budget b{display:block; font-family:var(--font-mono); font-size:17px; color:var(--ink)}
+  .budget small{display:block; font-size:11.5px; color:var(--faint); line-height:1.3; margin-top:2px}
+
+  .rec{
+    margin-top:20px; border-radius:18px; padding:26px 28px; position:relative; overflow:hidden;
+    background:linear-gradient(135deg, #261b12 0%, #1b1611 55%, #141619 100%);
+    border:1px solid rgba(242,179,61,.35);
+  }
+  .rec::before{content:""; position:absolute; left:0; top:0; bottom:0; width:6px; background:repeating-linear-gradient(to bottom, #f2b33d 0 10px, #e08a2c 10px 20px)}
+  .rec .kicker{font-family:var(--font-mono); font-size:12px; letter-spacing:.14em; text-transform:uppercase; color:#f2b33d; margin:0 0 8px}
+  .rec h3{margin:0 0 10px; font-size:clamp(22px, 2.6vw, 30px); letter-spacing:-.02em}
+  .rec p{margin:0 0 12px; color:#cfc8bc; max-width:88ch}
+  .rec p:last-child{margin-bottom:0}
+  .rec .runners{display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:12px; margin-top:14px}
+  .rec .runners div{background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.08); border-radius:12px; padding:13px 15px; font-size:14px; color:#cfc8bc}
+  .rec .runners b{color:#fff}
+
+  footer{margin-top:56px; padding:26px 0 46px; border-top:1px solid var(--line); color:var(--faint); font-size:13px}
+  footer p{margin:0 0 6px}
+  footer code{font-family:var(--font-mono); font-size:12px; color:var(--muted)}
+
+  /* direction theme vars */
+  .dir-a{--accent:#f2b33d; --accent-ink:#241a14; --accent-line:#241a14;
+    --btn-radius:2px; --btn-border:3px solid #2b1a10; --btn-bg:#e08a2c; --btn-ink:#241a14; --btn-shadow:4px 4px 0 #120b07; --btn-font:"Press Start 2P", monospace;
+    --panel-radius:2px; --panel-border:3px solid #3a2214; --panel-bg:#f2dfb8; --panel-ink:#2b1d14; --panel-shadow:4px 4px 0 #120b07; --panel-font:"Pixelify Sans", sans-serif; --dir-text:#f2b33d;}
+  .dir-b{--accent:#b6f24a; --accent-ink:#061012; --accent-line:#061012;
+    --btn-radius:0; --btn-border:2px solid #061012; --btn-bg:#b6f24a; --btn-ink:#061012; --btn-shadow:0 0 0 1px #0a1517, 0 0 18px rgba(182,242,74,.28); --btn-font:"Silkscreen", monospace;
+    --panel-radius:0; --panel-border:2px solid #3c6b70; --panel-bg:#12262a; --panel-ink:#cfeade; --panel-shadow:0 0 0 1px #081214, 0 0 20px rgba(182,242,74,.14); --panel-font:"IBM Plex Mono", monospace; --dir-text:#b6f24a;}
+  .dir-c{--accent:#f5821f; --accent-ink:#fff7e6; --accent-line:#1e2a4a;
+    --btn-radius:7px; --btn-border:3px solid #1e2a4a; --btn-bg:#f5821f; --btn-ink:#1e2a4a; --btn-shadow:4px 4px 0 #1e2a4a; --btn-font:"Pixelify Sans", sans-serif;
+    --panel-radius:8px; --panel-border:3px solid #1e2a4a; --panel-bg:#fbf1da; --panel-ink:#1e2a4a; --panel-shadow:5px 5px 0 #1e2a4a; --panel-font:"Nunito", sans-serif; --dir-text:#f5821f;}
+
+  @media (max-width: 960px){
+    .choose{grid-template-columns:minmax(0,1fr)}
+    .shots{grid-template-columns:minmax(0,1fr)}
+    .flow{grid-template-columns:repeat(2, minmax(0,1fr))}
+    .span-4,.span-5,.span-6,.span-7,.span-8{grid-column:span 12}
+    .budget{grid-template-columns:repeat(2, minmax(0,1fr))}
+    .dir-head{grid-template-columns:auto 1fr}
+    .verdict{grid-column:1 / -1; text-align:left; max-width:none}
+  }
+  @media (max-width: 640px){
+    .brand{font-size:0; gap:0}
+    .brand i{font-size:13px}
+    .topnav{justify-content:flex-start}
+    .wrap{width:calc(100% - 28px)}
+    .twocol,.pc,.rec .runners{grid-template-columns:minmax(0,1fr)}
+    .flow{grid-template-columns:minmax(0,1fr)}
+    .type-row .t{grid-template-columns:1fr; gap:4px}
+    .dir-badge{width:58px; height:58px; font-size:22px}
+  }
+  @media (prefers-reduced-motion: reduce){
+    html{scroll-behavior:auto}
+    .choose a{transition:none}
+  }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="wrap">
+    <a class="brand" href="#top"><i></i>CHEM-FACTORY · 3D DIRECTIONS</a>
+    <nav class="topnav" aria-label="Sections">
+      <a href="#choose">Choose</a>
+      <a href="#dir-a"><span class="dot" style="background:#f2b33d"></span>A · Workbench</a>
+      <a href="#dir-b"><span class="dot" style="background:#b6f24a"></span>B · Lab Core</a>
+      <a href="#dir-c"><span class="dot" style="background:#f5821f"></span>C · Factory Floor</a>
+      <a href="#loop">Play loop</a>
+      <a href="#tech">Tech</a>
+      <a href="#rules">Usability</a>
+      <a href="#recommend">Recommendation</a>
+    </nav>
+  </div>
+</header>
+
+<main id="top">
+  <div class="wrap">
+
+    <!-- HERO -->
+    <section class="hero">
+      <p class="eyebrow">Design previews · v2 <b>Three.js playable pixel-art 3D</b> · supersedes the 2D concepts</p>
+      <h1>Three ways to make the lab <em>playable in 3D.</em></h1>
+      <p class="lede">
+        Each direction turns the Chem-Factory hub into a low-poly pixel-art diorama you click: a cauldron or reactor to mix,
+        shelves or bays for inventory, a stall or terminal to trade, a board for discoveries. The 3D scene is the game;
+        shadcn/Base UI overlays only carry the controls. Pick the world you want to walk into.
+      </p>
+      <div class="chips">
+        <span class="chip"><b>6</b> previews · 1344×768</span>
+        <span class="chip"><b>Landing</b> + <b>playable hub</b> per direction</span>
+        <span class="chip"><b>Generated with</b> local FLUX.3 klein (draw-things)</span>
+        <span class="chip"><b>Preview only</b> — no app code in this folder</span>
+      </div>
+
+      <div class="choose" id="choose">
+        <a href="#dir-a" class="dir-a">
+          <div class="letter">A</div>
+          <h3>Alchemist's Workbench</h3>
+          <p class="sub">Cozy 3D pixel diorama lab</p>
+          <p>Warm lamp-lit voxel lab: bubbling cauldron, shelves of flasks, striped-awning market stall, pinned recipe notes.</p>
+          <span class="vote">Choose A</span>
+        </a>
+        <a href="#dir-b" class="dir-b">
+          <div class="letter">B</div>
+          <h3>Lab Core</h3>
+          <p class="sub">Neo-retro 3D chemical terminal</p>
+          <p>Dark sci-fi lab platform: glowing lime reactor pod, storage bays, amber market kiosk, data-core tower.</p>
+          <span class="vote">Choose B</span>
+        </a>
+        <a href="#dir-c" class="dir-c">
+          <div class="letter">C</div>
+          <h3>Chem-Factory Floor</h3>
+          <p class="sub">Toy factory tycoon 3D</p>
+          <p>Bright toy factory playset: cyan mixing tank, conveyor of potions, crates, market counter, star-sticker recipe board.</p>
+          <span class="vote">Choose C</span>
+        </a>
+      </div>
+    </section>
+
+    <!-- ============ DIRECTION A ============ -->
+    <section class="block dir dir-a" id="dir-a" aria-labelledby="a-title">
+      <div class="dir-head">
+        <div class="dir-badge" aria-hidden="true">A</div>
+        <div class="dir-title">
+          <p class="sec-kicker">Direction A · Cozy 3D Pixel Diorama Lab</p>
+          <h2 id="a-title">Alchemist's Workbench</h2>
+          <p class="mood">“A warm 16-bit potion shop you can reach out and touch — lamp-lit walnut, brass, bubbling blue.”</p>
+        </div>
+        <div class="verdict"><b>Recommended</b>Best thematic fit for a chemistry discovery game; easiest to light and keep legible.</div>
+      </div>
+
+      <div class="shots">
+        <figure class="shot">
+          <a href="a-cozy-landing.png" target="_blank" rel="noopener"><img src="a-cozy-landing.png" alt="Cozy direction landing preview: gold CHEM FACTORY title and amber PLAY button on a dark backdrop beside a floating voxel alchemist lab with bubbling cauldron, ingredient shelves and a market stall." loading="lazy"></a>
+          <figcaption><b>Landing</b> Diorama on a dark stage · title + PLAY on the quiet left column · nav HOME · PLAY · MARKET · LOGIN</figcaption>
+        </figure>
+        <figure class="shot">
+          <a href="a-cozy-play.png" target="_blank" rel="noopener"><img src="a-cozy-play.png" alt="Cozy direction playable hub preview: voxel alchemist lab with a glowing gold selection ring around the cauldron, floating MIXER, INVENTORY and MARKET name plates, top HUD with coins and LEVEL 7, and a parchment MIXER context panel with two flasks and a MIX button." loading="lazy"></a>
+          <figcaption><b>Playable hub</b> Cauldron selected (gold ring + cursor) · HUD coins 250 · LEVEL 7 · parchment MIXER panel with flasks, timer and MIX</figcaption>
+        </figure>
+      </div>
+
+      <div class="stations">
+        <span><b>Mixer</b><i>→</i>cauldron on stone hearth</span>
+        <span><b>Inventory</b><i>→</i>flask shelves + crates</span>
+        <span><b>Market</b><i>→</i>stall with striped awning</span>
+        <span><b>Discoveries</b><i>→</i>pinned recipe board</span>
+        <span><b>Profile / XP</b><i>→</i>HUD level badge + journal stand</span>
+      </div>
+
+      <div class="grid">
+        <div class="card span-7">
+          <h4>Palette</h4>
+          <div class="swatches">
+            <div class="sw"><i style="background:#241A14"></i><div><code>#241A14</code><small>Night Walnut · backdrop, text on parchment (13.0:1)</small></div></div>
+            <div class="sw"><i style="background:#6B4426"></i><div><code>#6B4426</code><small>Oak Brown · frames, beams, floor</small></div></div>
+            <div class="sw"><i style="background:#F2DFB8"></i><div><code>#F2DFB8</code><small>Parchment · overlay panels, labels</small></div></div>
+            <div class="sw"><i style="background:#E08A2C"></i><div><code>#E08A2C</code><small>Amber · primary buttons with walnut text (6.36:1)</small></div></div>
+            <div class="sw"><i style="background:#F2B33D"></i><div><code>#F2B33D</code><small>Brass Gold · title, selection ring, XP fill</small></div></div>
+            <div class="sw"><i style="background:#5E8C4A"></i><div><code>#5E8C4A</code><small>Moss Green · plants, success</small></div></div>
+            <div class="sw"><i style="background:#38B6FF"></i><div><code>#38B6FF</code><small>Potion Blue · cauldron glow, focus ring (7.55:1)</small></div></div>
+          </div>
+        </div>
+        <div class="card span-5">
+          <h4>Typography</h4>
+          <div class="type-row">
+            <div class="t"><span class="role">Display</span><span class="sample" style="font-family:var(--font-pixel-display); font-size:19px; color:#f2b33d; letter-spacing:.02em">CHEM FACTORY<span class="meta">Press Start 2P · titles & station plates, ≥ 12px caps only</span></span></div>
+            <div class="t"><span class="role">HUD / labels</span><span class="sample" style="font-family:var(--font-pixel-ui); font-size:19px; color:var(--ink)"><b>MIXER · 00:30 · LEVEL 7</b><span class="meta">Pixelify Sans 600 · buttons, counters, name plates</span></span></div>
+            <div class="t"><span class="role">Body / forms</span><span class="sample" style="font-family:var(--font-body); font-size:15px"><b>Mix two materials and name your discovery.</b><span class="meta">Nunito 500–700 · all copy, inputs, helper text</span></span></div>
+          </div>
+        </div>
+
+        <div class="card span-6">
+          <h4>shadcn overlay treatment</h4>
+          <div class="demo-panel">MIXER <small>Parchment fill · 3px bark border · notched pixel corners · hard 4px shadow</small></div>
+          <span class="demo-btn">PLAY</span><span class="demo-btn" style="background:#f2b33d">MIX</span>
+          <p><b>Radius</b> 0–2px · <b>Border</b> 3px <code class="mono">#3A2214</code> + notched corners · <b>Shadow</b> <code class="mono">4px 4px 0 #120B07</code> · pressed <code class="mono">translate(2px,2px)</code>, 2px shadow · <b>Focus</b> 3px <code class="mono">#38B6FF</code>, 2px offset · Dialog/Sheet = wooden title bar + parchment body · text never on amber as white (2.68:1).</p>
+        </div>
+        <div class="card span-6">
+          <h4>3D pixel treatment</h4>
+          <ul>
+            <li><b>Geometry:</b> voxel-ish low-poly — boxes, 8–12-segment cylinders, chunky proportions.</li>
+            <li><b>Textures:</b> 32–64px wood grain, stone, awning stripes; <code class="mono">NearestFilter</code>, no mipmaps.</li>
+            <li><b>Light:</b> warm hemisphere + lantern points <code class="mono">#FFC66B</code> + blue cauldron light; soft dark fog.</li>
+            <li><b>Post:</b> render ≈ 480×270, upscale nearest (<code class="mono">image-rendering: pixelated</code>) — no bloom, no outlines.</li>
+            <li><b>3D reactions:</b> flasks lift & pour, cauldron bubbles and glows, result orb flies to a shelf, coins drop at the stall, card pins itself to the board.</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="pc">
+        <div class="card pros"><h4>Pros</h4><ul>
+          <li>Unmistakably a chemistry game — every station is diegetic.</li>
+          <li>Warm palette is comfortable for long sessions; parchment overlays are the most legible of the three.</li>
+          <li>Most forgiving lighting in Three.js: no bloom or outlines needed; cheapest on mobile.</li>
+          <li>Diorama on a dark stage reads beautifully as a landing hero.</li>
+        </ul></div>
+        <div class="card cons"><h4>Cons</h4><ul>
+          <li>Needs the most bespoke props (bottles, shelves, awning) to feel rich.</li>
+          <li>Detail must stay chunky or voxel textures turn noisy at low resolution.</li>
+          <li>Less “techy” than B; amber CTAs must use dark text.</li>
+        </ul></div>
+      </div>
+    </section>
+
+    <!-- ============ DIRECTION B ============ -->
+    <section class="block dir dir-b" id="dir-b" aria-labelledby="b-title">
+      <div class="dir-head">
+        <div class="dir-badge" aria-hidden="true">B</div>
+        <div class="dir-title">
+          <p class="sec-kicker">Direction B · Neo-Retro 3D Chemical Terminal</p>
+          <h2 id="b-title">Lab Core</h2>
+          <p class="mood">“A CRT control room for a top-secret soda lab — midnight teal, neon lime, zero clutter.”</p>
+        </div>
+        <div class="verdict"><b>Runner-up</b>Sharpest, most premium identity; pick it for a techy lab-computer brand.</div>
+      </div>
+
+      <div class="shots">
+        <figure class="shot">
+          <a href="b-labcore-landing.png" target="_blank" rel="noopener"><img src="b-labcore-landing.png" alt="Lab Core landing preview: neon lime CHEM FACTORY title and lime PLAY button on near-black teal, beside a floating 3D sci-fi lab platform with a glowing lime reactor pod, storage bays of canisters, amber terminal kiosk and data-core tower." loading="lazy"></a>
+          <figcaption><b>Landing</b> Floating platform in black space · lime title + PLAY on the left · mint nav HOME · PLAY · MARKET · LOGIN</figcaption>
+        </figure>
+        <figure class="shot">
+          <a href="b-labcore-play.png" target="_blank" rel="noopener"><img src="b-labcore-play.png" alt="Lab Core playable hub preview: dark sci-fi lab hub with a glowing lime reactor pod selected, floating REACTOR, STORAGE, MARKET and DATA CORE plates, top HUD with coins 250, LEVEL 7 and lime XP bar, and a dark teal MIXER panel with canisters, 00:30 timer and lime MIX button." loading="lazy"></a>
+          <figcaption><b>Playable hub</b> Reactor selected (lime ring) · HUD coins 250 · LEVEL 7 · XP · teal MIXER panel with canisters, 00:30 and lime MIX</figcaption>
+        </figure>
+      </div>
+
+      <div class="stations">
+        <span><b>Mixer</b><i>→</i>glass reactor pod</span>
+        <span><b>Inventory</b><i>→</i>storage bays + canisters</span>
+        <span><b>Market</b><i>→</i>terminal kiosk with amber holo-screens</span>
+        <span><b>Discoveries</b><i>→</i>data-core tower</span>
+        <span><b>Profile / XP</b><i>→</i>HUD operator chip</span>
+      </div>
+
+      <div class="grid">
+        <div class="card span-7">
+          <h4>Palette</h4>
+          <div class="swatches">
+            <div class="sw"><i style="background:#061012"></i><div><code>#061012</code><small>Void Teal · backdrop, text on lime (14.5:1)</small></div></div>
+            <div class="sw"><i style="background:#12262A"></i><div><code>#12262A</code><small>Panel Teal · panels, dark metal</small></div></div>
+            <div class="sw"><i style="background:#1D3A40"></i><div><code>#1D3A40</code><small>Steel Teal · bevels, secondary surfaces</small></div></div>
+            <div class="sw"><i style="background:#B6F24A"></i><div><code>#B6F24A</code><small>Neon Lime · CTA, reactor liquid, selection (11.8:1 on panel)</small></div></div>
+            <div class="sw"><i style="background:#FFB020"></i><div><code>#FFB020</code><small>Signal Amber · market screens, focus ring (8.6:1)</small></div></div>
+            <div class="sw"><i style="background:#CFEADF"></i><div><code>#CFEADF</code><small>Mint Text · body text on teal (12.3:1)</small></div></div>
+            <div class="sw"><i style="background:#2FD6C9"></i><div><code>#2FD6C9</code><small>Reactor Cyan · info, secondary liquid (8.7:1)</small></div></div>
+          </div>
+        </div>
+        <div class="card span-5">
+          <h4>Typography</h4>
+          <div class="type-row">
+            <div class="t"><span class="role">Display</span><span class="sample" style="font-family:var(--font-silk); font-weight:700; font-size:21px; color:#b6f24a; letter-spacing:.03em">CHEM FACTORY<span class="meta">Silkscreen 700 · titles & name plates (or Press Start 2P to share with A)</span></span></div>
+            <div class="t"><span class="role">Readouts</span><span class="sample" style="font-family:var(--font-vt); font-size:23px; color:#ffb020; line-height:1"><b>00:30 · 250 · LV 7</b><span class="meta">VT323 · timers, prices, counters at 20px+</span></span></div>
+            <div class="t"><span class="role">Body / labels</span><span class="sample" style="font-family:var(--font-mono); font-size:14px"><b>REACTOR READY · COST 40 · SELL 65</b><span class="meta">IBM Plex Mono 500 · all copy, inputs, tables</span></span></div>
+          </div>
+        </div>
+
+        <div class="card span-6">
+          <h4>shadcn overlay treatment</h4>
+          <div class="demo-panel">MIXER <small>#12262A fill · 2px bevel border · 6px corner cut · lime glow only when active</small></div>
+          <span class="demo-btn">MIX</span><span class="demo-btn" style="background:#ffb020">SELL</span>
+          <p><b>Radius</b> 0 · <b>Border</b> 2–3px bevel: highlight <code class="mono">#3C6B70</code> top-left, shade <code class="mono">#081214</code> bottom-right, 6px corner cut · <b>Shadow</b> <code class="mono">0 0 18px rgba(182,242,74,.18)</code> on active only · active <code class="mono">translateY(2px)</code> · <b>Focus</b> 2px <code class="mono">#FFB020</code>, 2px offset · inputs <code class="mono">#0B1A1D</code>, lime caret · scanlines on canvas only, never over panels.</p>
+        </div>
+        <div class="card span-6">
+          <h4>3D pixel treatment</h4>
+          <ul>
+            <li><b>Geometry:</b> hard-surface low-poly — beveled boxes, 8–12-segment cylinders, pipes, antennae.</li>
+            <li><b>Textures:</b> 32px grid plating, hazard stripes, LCD screens; dark metal + emissive lime/amber; <code class="mono">NearestFilter</code>.</li>
+            <li><b>Light:</b> low teal ambient + emissive panels + lime point light inside the reactor; dark fog.</li>
+            <li><b>Post:</b> low-res RT upscale; optional mild bloom/vignette on desktop only; ~5% scanlines, off for reduced motion.</li>
+            <li><b>3D reactions:</b> liquid level/colour shifts with the timer, holo countdown above the pod, canisters travel through pipes after purchase, data core stamps a new recipe row.</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="pc">
+        <div class="card pros"><h4>Pros</h4><ul>
+          <li>Strongest “lab computer” identity; all recommended text pairs are ≥ 8.5:1.</li>
+          <li>Selection glow is native to the style and reads at a glance on dark metal.</li>
+          <li>Neon HUD pops on both landing and hub; feels premium and focused.</li>
+        </ul></div>
+        <div class="card cons"><h4>Cons</h4><ul>
+          <li>Reads “sci-fi game” before “chemistry” unless props lean into flasks and hazard labels.</li>
+          <li>Emissive + bloom easily looks blurry and fights crisp pixels; most post-processing tuning.</li>
+          <li>All-dark scene can feel cold to casual players.</li>
+        </ul></div>
+      </div>
+    </section>
+
+    <!-- ============ DIRECTION C ============ -->
+    <section class="block dir dir-c" id="dir-c" aria-labelledby="c-title">
+      <div class="dir-head">
+        <div class="dir-badge" aria-hidden="true">C</div>
+        <div class="dir-title">
+          <p class="sec-kicker">Direction C · Toy Factory Tycoon 3D</p>
+          <h2 id="c-title">Chem-Factory Floor</h2>
+          <p class="mood">“A bright toy-factory playset you can click — pipes, conveyors, potions, Saturday-morning energy.”</p>
+        </div>
+        <div class="verdict"><b>Mass-market pick</b>Friendliest and clearest “game” read; choose it for playful tycoon energy.</div>
+      </div>
+
+      <div class="shots">
+        <figure class="shot">
+          <a href="c-toyfactory-landing.png" target="_blank" rel="noopener"><img src="c-toyfactory-landing.png" alt="Toy factory landing preview: cream background with chunky orange CHEM FACTORY title outlined in navy and an orange PLAY button, next to a bright 3D toy factory floor with a cyan mixing tank, orange pipes, conveyor of potion bottles, recipe board and striped-awning market counter." loading="lazy"></a>
+          <figcaption><b>Landing</b> Cream stage · orange title + PLAY on the left · navy nav HOME · PLAY · MARKET · LOGIN</figcaption>
+        </figure>
+        <figure class="shot">
+          <a href="c-toyfactory-play.png" target="_blank" rel="noopener"><img src="c-toyfactory-play.png" alt="Toy factory playable hub preview: bright toy factory floor with a cyan mixing tank selected (yellow ring and cursor), floating MIXER, STORAGE, RECIPES and MARKET plates, cream HUD plates with coins 250, LEVEL 7 and cyan XP bar, and a cream MIXER panel with two flasks, 00:30 timer and orange MIX button." loading="lazy"></a>
+          <figcaption><b>Playable hub</b> Mixing tank selected (yellow ring) · HUD coins 250 · LEVEL 7 · XP · cream MIXER panel with flasks, 00:30 and orange MIX</figcaption>
+        </figure>
+      </div>
+
+      <div class="stations">
+        <span><b>Mixer</b><i>→</i>glass mixing tank + propeller</span>
+        <span><b>Inventory</b><i>→</i>shelves + wooden crates</span>
+        <span><b>Market</b><i>→</i>market counter with awning & register</span>
+        <span><b>Discoveries</b><i>→</i>recipe board with star cards</span>
+        <span><b>Profile / XP</b><i>→</i>HUD star / level badge</span>
+      </div>
+
+      <div class="grid">
+        <div class="card span-7">
+          <h4>Palette</h4>
+          <div class="swatches">
+            <div class="sw"><i style="background:#FBF1DA"></i><div><code>#FBF1DA</code><small>Cream · backdrop, overlay panels</small></div></div>
+            <div class="sw"><i style="background:#1E2A4A"></i><div><code>#1E2A4A</code><small>Deep Navy · outlines, text on cream (12.6:1), on orange (5.45:1)</small></div></div>
+            <div class="sw"><i style="background:#F5821F"></i><div><code>#F5821F</code><small>Factory Orange · primary (navy label — white on orange is 2.6:1)</small></div></div>
+            <div class="sw"><i style="background:#35C6E0"></i><div><code>#35C6E0</code><small>Sky Cyan · mixing liquid, XP, focus accents (navy 6.9:1)</small></div></div>
+            <div class="sw"><i style="background:#FFC93C"></i><div><code>#FFC93C</code><small>Sunny Yellow · selection ring, star badges (navy 9.2:1)</small></div></div>
+            <div class="sw"><i style="background:#5CBF4A"></i><div><code>#5CBF4A</code><small>Leaf Green · success, fresh ingredients</small></div></div>
+            <div class="sw"><i style="background:#E84A8A"></i><div><code>#E84A8A</code><small>Berry Pink · potion variety, sale highlights</small></div></div>
+          </div>
+        </div>
+        <div class="card span-5">
+          <h4>Typography</h4>
+          <div class="type-row">
+            <div class="t"><span class="role">Display</span><span class="sample" style="font-family:var(--font-silk); font-weight:700; font-size:21px; color:#f5821f; letter-spacing:.03em; text-shadow:2px 2px 0 #1e2a4a">CHEM FACTORY<span class="meta">Silkscreen 700 (or Jersey 15) · chunky navy-shadow titles</span></span></div>
+            <div class="t"><span class="role">HUD / buttons</span><span class="sample" style="font-family:var(--font-pixel-ui); font-weight:700; font-size:20px; color:var(--ink)"><b>MIX · 00:30 · LEVEL 7</b><span class="meta">Pixelify Sans 700 · buttons, plates, counters</span></span></div>
+            <div class="t"><span class="role">Body / forms</span><span class="sample" style="font-family:var(--font-body); font-weight:700; font-size:15px"><b>Sell your potions on the shared market.</b><span class="meta">Nunito 700 / 600 · rounded and friendly</span></span></div>
+          </div>
+        </div>
+
+        <div class="card span-6">
+          <h4>shadcn overlay treatment</h4>
+          <div class="demo-panel">MIXER <small>Cream fill · 3px navy border · 8px chunky corners · hard 5px navy shadow</small></div>
+          <span class="demo-btn">MIX</span><span class="demo-btn" style="background:#ffc93c">SELL</span>
+          <p><b>Radius</b> 6–8px (chunky rounded pixel corners) · <b>Border</b> 3px <code class="mono">#1E2A4A</code> · <b>Shadow</b> <code class="mono">5px 5px 0 #1E2A4A</code>, button 4px · pressed <code class="mono">translate(3px,3px)</code> + 1px shadow · <b>Focus</b> 3px <code class="mono">#35C6E0</code> ring + 2px navy halo (cyan alone vanishes on cream) · panels always framed in navy over the cream scene · button labels navy on orange.</p>
+        </div>
+        <div class="card span-6">
+          <h4>3D pixel treatment</h4>
+          <ul>
+            <li><b>Geometry:</b> toy-like low-poly — flat saturated materials, roughness 0.5–0.7, no PBR realism, chunky proportions.</li>
+            <li><b>Textures:</b> pixel floor tiles, awning stripes, labels; navy inverted-hull outlines on desktop only (doubles draw calls).</li>
+            <li><b>Light:</b> bright hemisphere + one directional sun; 512–1024 shadow map on desktop, baked blob shadows on mobile.</li>
+            <li><b>Post:</b> low-res RT upscale + optional posterize; no bloom.</li>
+            <li><b>3D reactions:</b> flasks tip into the tank, propeller spins up, liquid colour blends, conveyor carries results to crates, coins pop into the register, recipe card slaps onto the board with a star bounce.</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="pc">
+        <div class="card pros"><h4>Pros</h4><ul>
+          <li>Broadest, friendliest appeal; clearest “game” read at thumbnail size.</li>
+          <li>Chunky cream/navy HUD maps naturally onto shadcn buttons, badges and dialogs.</li>
+          <li>Best for marketing screenshots, younger players and a tycoon-style brand.</li>
+        </ul></div>
+        <div class="card cons"><h4>Cons</h4><ul>
+          <li>Hardest to light: cream surfaces blow out and show shadow acne without care.</li>
+          <li>Outlines double mesh count; cream overlays need navy frames or they vanish.</li>
+          <li>High saturation fatigues over long sessions; orange CTA contrast needs discipline.</li>
+        </ul></div>
+      </div>
+    </section>
+
+    <div class="rule"></div>
+
+    <!-- ============ PLAY LOOP ============ -->
+    <section class="block" id="loop">
+      <div class="sec-head">
+        <div style="flex-basis:100%"><p class="sec-kicker">Shared interaction model</p></div>
+        <h2>The same playable loop in every direction</h2>
+        <p>One scene is the hub. No free-roam camera, no WASD — point, click, play. The 3D world is the view and the feedback; the shadcn overlay is the accessible control surface.</p>
+      </div>
+      <div class="flow">
+        <div class="step"><div class="n">01</div><h5>Hover a station</h5><p>Floor highlight ring + floating name plate + pointer cursor. Subtle ±6–8° camera parallax follows the pointer. Hovering never opens anything.</p></div>
+        <div class="step"><div class="n">02</div><h5>Click / tap / Enter</h5><p>Camera eases to that station's framed pose (~450–600 ms, interruptible). The station reacts — lid opens, screen wakes. Back button or Esc returns to hub.</p></div>
+        <div class="step"><div class="n">03</div><h5>Overlay opens</h5><p>Pixel-framed panel docks bottom-center on desktop; a bottom Sheet (55–65vh) on mobile. Holds all controls: ingredient pickers, Mix, buy/sell, naming, prices.</p></div>
+        <div class="step"><div class="n">04</div><h5>Play happens in 3D</h5><p>Flasks tip and pour, liquid blends, bubbles rise, timer ring drains, result orb flies to inventory, coins drop, new recipe pins to the board.</p></div>
+        <div class="step"><div class="n">05</div><h5>State is shared</h5><p>Overlay and scene read the same React state fed by the Go API. Timers tick from the server <code class="mono">readyAt</code>, never from frame counts.</p></div>
+      </div>
+      <div class="twocol">
+        <div class="card">
+          <h4>Keyboard, touch, reduced motion</h4>
+          <ul>
+            <li><b>Keyboard:</b> Tab cycles the five station hotspots (roving tab index, visible ring on the name plate), Enter/Space selects, Esc backs out. Overlays are normal shadcn controls, so the game is fully playable without the canvas. A visually hidden <code class="mono">aria-live</code> region announces state.</li>
+            <li><b>Mobile / touch:</b> tap-to-select, bottom Sheet, ≥44px targets, DPR capped 1–1.5, no shadows or post FX besides the low-res upscale. Portrait works — camera pulls back.</li>
+            <li><b>Reduced motion:</b> camera cuts instead of tweening, no parallax, no idle bobbing, frozen bubbles, no scanline flicker. Timers stay as text.</li>
+            <li><b>Fallbacks:</b> loading = pixel poster + progress bar · no WebGL = poster + 2D station menu with the same overlays · API error = shadcn toast, station stays usable.</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h4>Pixel art without hurting usability</h4>
+          <ul>
+            <li><b>World is pixel art, controls are clean.</b> Pixelation, scanlines, outlines and posterize apply to the 3D canvas only — never to DOM overlays or text.</li>
+            <li><b>Type floors:</b> pixel display fonts only for titles, station plates and counters ≥12px caps; all body copy, prices and forms in Nunito / IBM Plex Mono ≥14–16px, 1.5 line height.</li>
+            <li><b>Triple-coded states:</b> hover = ring + name plate glow + pointer; selected = brighter ring + camera pose + overlay title; always pair colour with text or icon (<code class="mono">MIXING 00:24</code>, <code class="mono">READY</code>, <code class="mono">SOLD OUT</code>).</li>
+            <li><b>Contrast &amp; targets:</b> every recommended text pair is ≥5.4:1; CTAs use dark text on bright fills; focus rings are the cool accent with 2px offset; station and button targets ≥44×44px; motion ≤600 ms and nothing flashes above 3 Hz.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <div class="rule"></div>
+
+    <!-- ============ TECH ============ -->
+    <section class="block" id="tech">
+      <div class="sec-head">
+        <div style="flex-basis:100%"><p class="sec-kicker">Technical feasibility · common to A / B / C</p></div>
+        <h2>Three.js on the existing Vite + React + TS app</h2>
+        <p>No framework change, no code in this deliverable. The 3D layer is a pure view over React state; all game logic and timers live in React hooks/services calling the Go REST API.</p>
+      </div>
+      <div class="card">
+        <h4>Recommended stack</h4>
+        <div class="stackchips">
+          <code class="hot">three</code><code class="hot">@react-three/fiber</code><code class="hot">@react-three/drei</code><code>@react-three/postprocessing</code><code>postprocessing</code><code>zustand (optional)</code><code>shadcn / Base UI: Button · Badge · Progress · Dialog · Sheet · Tabs · Select · Input · Tooltip · Sonner</code>
+        </div>
+        <p><b>Canvas = view, React = game.</b> A lazy-loaded <code class="mono">&lt;GameCanvas&gt;</code> renders from state (<code class="mono">stations</code>, <code class="mono">inventory</code>, <code class="mono">mixJob {status, readyAt, result}</code>, <code class="mono">marketPrices</code>, <code class="mono">profile</code>) and calls intents (<code class="mono">selectStation</code>, <code class="mono">startMix</code>, <code class="mono">nameDiscovery</code>, <code class="mono">buy/sell</code>). Nothing gameplay-critical lives in <code class="mono">useFrame</code>. Lazy-load the 3D chunk with <code class="mono">React.lazy</code> + Suspense so the landing shell paints first.</p>
+      </div>
+      <div class="twocol">
+        <div class="card">
+          <h4>Pixel-3D pipeline (what sells the look)</h4>
+          <ul>
+            <li><b>Geometry:</b> procedural primitives (boxes, cylinders ≤12 segments, lathe flasks) or tiny voxel GLBs; ≤ ~120k triangles.</li>
+            <li><b>Textures:</b> 16–64px canvas-generated or tiny PNGs, <code class="mono">NearestFilter</code>, <code class="mono">generateMipmaps=false</code>, sRGB; hold a 7-swatch material palette.</li>
+            <li><b>Render:</b> <code class="mono">&lt;Canvas antialias={false} dpr={[1,1.5]}&gt;</code> into a ≈480×270–640×360 target, upscaled nearest — <code class="mono">&lt;Pixelation pixelSize={3–4}/&gt;</code> or a hand-rolled <code class="mono">WebGLRenderTarget</code> blit (cheapest, zero extra deps, exact integer scaling). CSS <code class="mono">image-rendering: pixelated</code> alone is not enough.</li>
+            <li><b>Lighting:</b> hemisphere + 1 key + 1–2 accent point lights; no HDRI; blob/contact shadows by default, at most one 512–1024 map on desktop. A needs no post FX; B adds optional bloom/scanlines; C adds desktop-only outlines + shadows.</li>
+            <li><b>Camera:</b> perspective ~30–35° FOV (iso framing) or orthographic; hub pose + one pose per station; damped tween via <code class="mono">maath</code>; <code class="mono">OrbitControls</code>/<code class="mono">PresentationControls</code> clamped to ±8° parallax, no pan/zoom.</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h4>Performance budget &amp; fallback</h4>
+          <div class="budget">
+            <div><b>60 / 30+</b><small>fps desktop / mobile target</small></div>
+            <div><b>≤150</b><small>draw calls · ≤120k tris · ≤15 materials</small></div>
+            <div><b>≤1.5 MB</b><small>gz scene chunk (procedural + canvas textures)</small></div>
+            <div><b>≤128 px</b><small>texture size · DPR cap 1.5 (1 on mobile)</small></div>
+          </div>
+          <ul style="margin-top:12px">
+            <li>Pause the loop when the tab is hidden or a full-screen Sheet covers the scene; use <code class="mono">PerformanceMonitor</code>/<code class="mono">AdaptiveDpr</code> on slow GPUs.</li>
+            <li><b>Fallback:</b> no WebGL → static poster + the five stations as a 2D shadcn menu; same overlays, game stays fully playable.</li>
+            <li><b>Raw <code class="mono">three</code> alternative:</b> viable and ~40KB gz lighter, but needs hand-written lifecycle, resize, dispose and raycasting. <b>Recommendation: three + R3F + drei</b> on this React TS codebase; add postprocessing only where the chosen direction needs bloom/outlines.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <div class="rule"></div>
+
+    <!-- ============ RECOMMENDATION ============ -->
+    <section class="block" id="recommend">
+      <div class="sec-head">
+        <div style="flex-basis:100%"><p class="sec-kicker">Recommendation</p></div>
+        <h2>Which one we'd pick</h2>
+      </div>
+      <div class="rec">
+        <p class="kicker">Designer's recommendation</p>
+        <h3>Direction A — “Alchemist's Workbench”</h3>
+        <p>
+          It is the only direction where the 3D scene itself explains the product: cauldron = mixer, shelves = inventory,
+          stall = market, pinned notes = discoveries. Its warm palette keeps long play sessions comfortable, its materials are
+          the most forgiving in Three.js (no bloom, no outlines, few lights), and the dark stage with parchment panels gives the
+          highest legibility for shadcn overlays.
+        </p>
+        <div class="runners">
+          <div><b>Choose C — Chem-Factory Floor</b> instead if the priority is broad, playful tycoon energy and marketing thumbnails that read at any size.</div>
+          <div><b>Choose B — Lab Core</b> instead if the brand wants a sharper, techy “lab terminal” edge and a darker, premium landing.</div>
+        </div>
+        <p style="margin-top:14px">Any direction can borrow B's VT323 readouts for timers or C's hard-shadow buttons without changing its identity. Open questions for the PO: confirm the direction; confirm profile/XP as a HUD badge + overlay (as previewed) or give it its own 3D station; confirm the minimum mobile device (decides whether bloom, outlines and shadows ship on mobile).</p>
+      </div>
+    </section>
+
+    <footer>
+      <p><b style="color:var(--muted)">Preview artifacts</b> — <code>threejs/index.html</code> (this sheet) · <code>threejs/THREEJS-DESIGN-DIRECTIONS.md</code> (full spec) · six PNGs in <code>threejs/</code>. Flat 2D concepts from the previous round are archived in <code>../2d-archive/</code> and superseded.</p>
+      <p>Images were generated with the local draw-things FLUX.3 klein model as mood references. Tiny backdrop text in the scenes (recipe notes, screen labels) is AI texture noise and is not final copy; all HUD labels were specified and verified legible. Preview only — no frontend source files were touched.</p>
+    </footer>
+
+  </div>
+</main>
+</body>
+</html>

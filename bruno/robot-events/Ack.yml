@@ -1,0 +1,27 @@
+info:
+  name: Ack
+  type: http
+  seq: 2
+  description: >-
+    PATCH /api/robot-events/1/ack. Requires "Authorization: Bearer
+    {{access_token}}". No request body (any body is ignored). Path parameter
+    id is the robot event id (replace 1). Acknowledges one of the caller's own
+    events; repeating the call is idempotent and returns the stored
+    acknowledged_at unchanged. Success 200 {"message": "robot event
+    acknowledged", "id": 1, "acknowledged_at": "2026-12-25T11:00:05Z"}.
+    Errors: 400 "invalid event id", 401, 404 "robot event not found" (missing
+    or another user's event).
+
+http:
+  method: PATCH
+  url: "{{base_url}}/api/robot-events/1/ack"
+  headers:
+    - name: Authorization
+      value: Bearer {{access_token}}
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

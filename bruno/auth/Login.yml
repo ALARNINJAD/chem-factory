@@ -1,0 +1,45 @@
+info:
+  name: Login
+  type: http
+  seq: 1
+  description: >-
+    POST /api/auth/login (public). Body: username, password. Success 200
+    {"user_id", "token", "message"}; the after-response script saves "token"
+    into {{access_token}} (HS256 JWT, exp required, 1h TTL, no refresh).
+    Errors: 400 invalid input/body, 401 "invalid credentials" for both unknown
+    username and wrong password.
+
+http:
+  method: POST
+  url: "{{base_url}}/api/auth/login"
+  headers:
+    - name: Content-Type
+      value: application/json
+  body:
+    type: json
+    data: |-
+      {
+          "username": "username",
+          "password": "password"
+      }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        var jsonData = res.getBody();
+        var token = jsonData?.token
+          || jsonData?.access_token
+          || jsonData?.data?.access_token
+          || jsonData?.data?.token;
+
+        if (token) {
+          bru.setVar('access_token', token);
+        }
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

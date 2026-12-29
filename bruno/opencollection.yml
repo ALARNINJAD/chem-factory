@@ -1,0 +1,54 @@
+opencollection: 1.0.0
+
+info:
+  name: Chem-Factory
+  summary: >-
+    Chem-Factory REST API. Flow: Register -> Login (saves the JWT into
+    {{access_token}}) -> protected requests send "Authorization: Bearer
+    {{access_token}}". Only the strict "Bearer <token>" header is accepted
+    (raw tokens are rejected). Errors use the envelope {"error": "<name>",
+    "message": "<message>"} with statuses 400 (validation/bind), 401 (auth or
+    invalid credentials), 403 (non-owned mix or duplicate username), 404 (not
+    found: user, material, market, mix, mixer, slot, robot event), 409 (state
+    conflicts: insufficient items/balance, inventory full, listing limit
+    reached, no free market spaces, no idle mixer, mixer busy, max shelves/
+    mixers, slot already upgraded, market already expanded, mixer already at
+    max tier, self-buy, duplicate material name, mix already named), 500
+    (generic). Success is 201 for register and 200 for all other requests.
+    Material-bearing items embed material_type, material_logo (10x10 #rrggbb
+    grid), favorite (requesting user), sold_count (global) and material_price
+    (unit price; 0 for empty/unnamed). Economy v2: player market listings not
+    bought by another player within 20 seconds are auto-bought by the Workshop
+    at material.Price (add units resets the timer; admin/legacy listings are
+    never auto-bought; P2P Buy grants no XP; XP comes only from Workshop
+    buyouts, naming and picking); new material price must be 1..max_price for
+    the recipe; unnamed mix responses include suggested_price and max_price.
+    No new endpoints. Folders: auth, user, inventory (slots/shelves/upgrades),
+    market (buy/sell/expand), mixer (mix/check/list/pick/new material), mixers
+    (mixer slots and tiers), materials (favorites), robot-events (sell-out
+    notifications from player buys or Workshop buyouts). Replace placeholder
+    IDs/amounts in request bodies and paths before sending.
+config:
+  proxy:
+    inherit: true
+    config:
+      protocol: http
+      hostname: ""
+      port: ""
+      auth:
+        username: ""
+        password: ""
+      bypassProxy: ""
+
+request:
+  variables:
+    - name: base_url
+      value: http://localhost:8090
+    - name: access_token
+      value: ""
+bundled: false
+extensions:
+  bruno:
+    ignore:
+      - node_modules
+      - .git

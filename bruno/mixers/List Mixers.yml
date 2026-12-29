@@ -1,0 +1,30 @@
+info:
+  name: List Mixers
+  type: http
+  seq: 1
+  description: >-
+    GET /api/mixers. Requires "Authorization: Bearer {{access_token}}".
+    Success 200 {"mixers": [...]} with exactly 4 entries ordered slot 1..4.
+    Owned slot: slot, owned true, mixer_id, tier, tier_key, tier_name,
+    speed_factor (1, 1.25, 1.6, 2, 2.5, 3.2, 4 or 5), next_tier {key, name},
+    upgrade_cost (null at max tier rainbow_magician), purchase_cost null, and
+    active_mix. Locked slot: owned false, null tier fields, purchase_cost (800
+    / 1600 / 3200), active_mix null. active_mix is null when idle, otherwise
+    {mix_id, status ("mixing" while remaining_seconds > 0, "ready" when 0),
+    ready_at, remaining_seconds}; a ready mix keeps the mixer occupied until
+    it is picked. Legacy mixes (mixer_id null) never appear in active_mix.
+    Errors: 401, 404 "user not found".
+
+http:
+  method: GET
+  url: "{{base_url}}/api/mixers"
+  headers:
+    - name: Authorization
+      value: Bearer {{access_token}}
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

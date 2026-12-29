@@ -1,0 +1,717 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+/* Local, self-hosted fonts only — no runtime Google Fonts / external URL fetch. */
+@import "@fontsource-variable/nunito/index.css";
+
+@custom-variant dark (&:is(.dark *));
+
+/* ---------------------------------------------------------------------------
+   Dark-fantasy gothic-alchemy direction — typography & elevation
+   (Tailwind v4 theme tokens).
+
+   The legacy token/utility NAMES (font-display, font-pixel, pixel-notch,
+   pixel-focus, pixelated, shadow-hard, shadow-pixel) are kept so every
+   existing component restyles automatically; none of them render pixel art:
+
+     font-body / font-sans  = Nunito Variable (clean humanist sans, body & UI)
+     font-display / heading = serif display (gilded title bars, headings,
+                              overlines; Iowan → Palatino → Georgia fallback)
+     font-pixel             = alias of font-body (no pixel font anywhere)
+
+   Self-hosted fonts only: Nunito Variable is the sole webfont; the serif
+   display stack uses curated system faces so it adds zero network weight.
+   ------------------------------------------------------------------------- */
+@theme {
+  --font-display:
+    "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia,
+    "Times New Roman", serif;
+  --font-heading: var(--font-display);
+  --font-body:
+    "Nunito Variable", "Nunito", ui-sans-serif, system-ui, -apple-system,
+    "Segoe UI", sans-serif;
+  --font-sans: var(--font-body);
+  --font-pixel: var(--font-body);
+
+  /* Soft, deep elevation for a candle-lit laboratory: black-alpha offsets
+       (no warm brown hard shadows). `shadow-hard` is for panels/dialogs,
+       `shadow-pixel` for controls. */
+  --shadow-hard:
+    0 30px 64px -28px rgb(0 0 0 / 0.82), 0 14px 28px -14px rgb(0 0 0 / 0.56),
+    0 0 0 1px rgb(0 0 0 / 0.35);
+  --shadow-pixel: 0 1px 2px rgb(0 0 0 / 0.5), 0 5px 12px -4px rgb(0 0 0 / 0.45);
+
+  /* Motion utilities: animate-cf-<name> (keyframes defined below, top-level). */
+  --animate-cf-rise: cf-rise var(--cf-dur-base) var(--cf-ease-out) both;
+  --animate-cf-pop: cf-pop var(--cf-dur-base) var(--cf-ease-pop) both;
+  --animate-cf-flash: cf-flash var(--cf-dur-slow) var(--cf-ease-out) 1 both;
+  --animate-cf-shimmer: cf-shimmer 700ms var(--cf-ease-out) both;
+  --animate-cf-float-up: cf-float-up 700ms var(--cf-ease-out) both;
+  --animate-cf-shake: cf-shake 320ms ease-in-out 1;
+}
+
+@keyframes cf-rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes cf-pop {
+  0% {
+    transform: scale(0.92);
+    opacity: 0.6;
+  }
+  60% {
+    transform: scale(1.02);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+@keyframes cf-flash {
+  0% {
+    box-shadow: 0 0 0 0 rgb(242 179 61 / 0.75);
+  }
+  100% {
+    box-shadow: 0 0 0 10px rgb(242 179 61 / 0);
+  }
+}
+@keyframes cf-shimmer {
+  from {
+    transform: translateX(-120%);
+  }
+  to {
+    transform: translateX(220%);
+  }
+}
+@keyframes cf-float-up {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 4px) scale(0.9);
+  }
+  15% {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -22px) scale(1);
+  }
+}
+@keyframes cf-shake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  25% {
+    transform: translateX(-3px);
+  }
+  75% {
+    transform: translateX(3px);
+  }
+}
+
+@layer utilities {
+  .cf-stagger > * {
+    animation: cf-rise var(--cf-dur-base) var(--cf-ease-out) both;
+  }
+  .cf-stagger > :nth-child(2) {
+    animation-delay: 24ms;
+  }
+  .cf-stagger > :nth-child(3) {
+    animation-delay: 48ms;
+  }
+  .cf-stagger > :nth-child(4) {
+    animation-delay: 72ms;
+  }
+  .cf-stagger > :nth-child(n + 5) {
+    animation-delay: 96ms;
+  }
+  /* A new-discovery flash replaces the rise on its own element (one animation owner). */
+  .cf-stagger > [data-new="true"] {
+    animation: var(--animate-cf-flash);
+  }
+}
+
+@theme inline {
+  /* Palette exposed as utilities (bg-cf-*, text-cf-*, border-cf-*). */
+  --color-cf-walnut: var(--cf-walnut);
+  --color-cf-deepwood: var(--cf-deepwood);
+  --color-cf-frame: var(--cf-frame);
+  --color-cf-stage: var(--cf-stage);
+  /* Opaque near-black for `bg-cf-shadow/60`-style scrims in legacy class
+       strings. The `--cf-shadow` custom property itself is a soft, low-alpha
+       black shadow ink for `shadow-[…_var(--cf-shadow)]` offsets (see :root). */
+  --color-cf-shadow: #05040a;
+  --color-cf-oak: var(--cf-oak);
+  --color-cf-parchment: var(--cf-parchment);
+  --color-cf-amber: var(--cf-amber);
+  --color-cf-brass: var(--cf-brass);
+  --color-cf-coin: var(--cf-coin);
+  --color-cf-coin-rim: var(--cf-coin-rim);
+  /* `bg-cf-frost*` is the selected/hover surface → arcane violet. The raw
+       `--cf-frost` token stays a candlelight highlight for SVG glass sheen. */
+  --color-cf-frost: var(--cf-selected);
+  --color-cf-moss: var(--cf-moss);
+  --color-cf-leaf: var(--cf-leaf);
+  --color-cf-potion: var(--cf-potion);
+  --color-cf-glass: var(--cf-glass);
+  --color-cf-alert-dark: var(--cf-alert-dark);
+  --color-cf-alert: var(--cf-alert);
+  --color-cf-berry: var(--cf-berry);
+
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --color-foreground: var(--foreground);
+  --color-background: var(--background);
+
+  /* Modern rounded scale: chips/controls 0.5rem, inputs 0.75rem,
+       cards 1rem, dialogs/sheets 1.5rem. */
+  --radius-sm: 0.5rem;
+  --radius-md: 0.75rem;
+  --radius-lg: 1rem;
+  --radius-xl: 1.5rem;
+  --radius-2xl: 1.75rem;
+  --radius-3xl: 2rem;
+  --radius-4xl: 2.25rem;
+}
+
+/* ---------------------------------------------------------------------------
+   Dark-fantasy gothic alchemy — fixed dark theme.
+   Obsidian/indigo stone, smoked-vellum panels, blackened bronze, antique gold,
+   warm bone text, candlelight and arcane teal/violet glows.
+   Never define theme flips: `.dark` only exists while the starter ThemeProvider
+   is alive and must not change any token.
+   ------------------------------------------------------------------------- */
+:root {
+  color-scheme: dark;
+
+  /* ── Motion vocabulary (see docs/superpowers/specs/2026-12-29-chemfactory-motion-design.md) ── */
+  --cf-dur-fast: 120ms;
+  --cf-dur-base: 200ms;
+  --cf-dur-slow: 420ms;
+  --cf-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --cf-ease-pop: cubic-bezier(0.34, 1.56, 0.64, 1);
+
+  /* ── Raw palette (also read directly by SVG item previews) ───────────── */
+  --cf-walnut: #261d36; /* deep aubergine ink — dark surfaces & ink outlines */
+  --cf-deepwood: #1c1629; /* obsidian-indigo — top bars, wood panels, buttons */
+  --cf-frame: #b08a5e; /* tarnished brass — borders, rims, bevels (at alpha) */
+  --cf-stage: #0b0910; /* near-black indigo — stage, landing/auth backdrops */
+  --cf-shadow: rgb(4 2 8 / 0.6); /* soft black shadow ink (offsets, shadows) */
+  --cf-oak: #5c3d26; /* blackened bronze — title-bar top, icon tiles, hover */
+  --cf-parchment: #ece3d0; /* warm bone / aged parchment — text on dark, SVG papers */
+  --cf-amber: #d9a84e; /* antique gold primary (always paired with dark ink) */
+  --cf-brass: #efc978; /* bright brass — hover, badges, progress, accents */
+  --cf-coin: #f6d98a;
+  --cf-coin-rim: #a67c2e;
+  --cf-frost: #f6e8c8; /* candlelight highlight — SVG glass/cork sheen only */
+  --cf-moss: #3f9a75; /* emerald */
+  --cf-leaf: #3f8f6a; /* deep emerald washes (chips, alerts) */
+  --cf-potion: #5fd4c4; /* arcane teal — focus rings, info, drop targets */
+  --cf-glass: #2e8f9a; /* arcane cyan glass */
+  --cf-alert-dark: #f2a48e; /* ember highlight on dark surfaces */
+  --cf-alert: #e58a72; /* ember — error text/borders on dark */
+  --cf-berry: #cf82ad; /* arcane berry */
+  --cf-rainbow: #d9a84e, #efc978, #4fbf96, #5fd4c4, #a98bea;
+
+  /* ── Dark-fantasy surface helpers (index.css only) ────────────────────── */
+  --cf-ink: #1b1526; /* near-black ink for text on gold / brass / ember */
+  --cf-vellum: #1a1524; /* smoked-vellum panel surface */
+  --cf-control: #2c2440; /* deep plum-iron controls, rows, footers */
+  --cf-panel-top: #1f182c; /* panel gradient top */
+  --cf-panel-bottom: #16111f; /* panel gradient bottom */
+  --cf-selected: #31284a; /* arcane violet — selected / hover / frost */
+  --cf-ember-deep: #a8412e; /* solid ember fills (bone text 4.76:1) */
+  --cf-bronze-text: #d6b27a; /* antique bronze text for labels & icons */
+
+  /* Cozy-real corner radii (legacy names kept, pointed at plain radii — the
+       old 6px/4px polygon notches are gone, no clip-path anywhere). */
+  --cf-radius-panel: 1rem;
+  --cf-radius-inner: 0.75rem;
+
+  /* shadcn semantic tokens.
+       WCAG 2.1 contrast (computed, AA unless noted):
+         bone #ece3d0 on background #0c0a12 15.42 · on vellum #1a1524 13.99
+           · on panel-top #1f182c 13.64 · on control #2c2440 11.49
+           · on card #201a2c 13.22 · on popover #1e1829 13.52
+           · on muted #342b49 10.37 · on selected #31284a 10.74
+           · on deepwood #1c1629 13.76 · on walnut #261d36 12.56
+           · on secondary #2f2744 11.02 · on accent #382e52 9.80
+         muted-foreground #bdb1cb on vellum 8.77 · on control 7.20
+           · on card 8.28 · on popover 8.47 · on muted 6.50 · on selected 6.73
+           · placeholder (70% alpha) on card 4.76 · on vellum 4.90
+         ink #1b1526 on primary/amber #d9a84e 8.17 · on brass #efc978 11.25
+           · on alert/destructive #e58a72 6.95
+         bone on solid ember #a8412e 4.76
+         destructive #e58a72 on vellum 6.98 · on card 6.59 · on selected 5.36
+         alert-dark #f2a48e on vellum 8.90
+         potion #5fd4c4 on background 10.96 · on vellum 9.94 · on card 9.39
+           · on selected 7.63 (focus ring ≥ 3:1)
+         brass #efc978 on vellum 11.30 · on control 9.28 · on selected 8.67
+           · on deepwood 11.12 · on stage 12.53 · on oak 6.18
+         amber #d9a84e on vellum 8.21
+         bronze text #d6b27a on vellum 8.93 · on control 7.33 · on card 8.44
+           · on muted 6.62 · on selected 6.85
+         bone on oak (title bar top) 7.66
+         bone on glass/60 over vellum 5.69 · on leaf/40 8.05
+         bone on brass 30% over vellum 6.56 · on brass 25% 7.58
+         input #7a6a8c on card 3.43 · on popover 3.50 (field boundary ≥ 3:1)
+         frame #b08a5e on card 5.33 · on vellum 5.65 */
+  --background: #0c0a12; /* near-black indigo page */
+  --foreground: var(--cf-parchment);
+  --card: #201a2c; /* obsidian plum card */
+  --card-foreground: var(--cf-parchment);
+  --popover: #1e1829;
+  --popover-foreground: var(--cf-parchment);
+  /* Antique-gold primary always pairs with near-black ink (8.17:1). Bone on
+       this gold would only reach 2.1:1; every legacy game button hard-codes
+       `bg-cf-amber text-cf-walnut`, so dark ink is the safe foreground. */
+  --primary: var(--cf-amber);
+  --primary-foreground: var(--cf-ink);
+  --secondary: #2f2744; /* deep plum / iron */
+  --secondary-foreground: var(--cf-parchment);
+  --muted: #342b49; /* dark smoke-plum */
+  --muted-foreground: #bdb1cb; /* muted bone-lavender */
+  --accent: #382e52; /* deep violet highlight */
+  --accent-foreground: var(--cf-parchment);
+  --destructive: var(--cf-alert); /* ember */
+  --destructive-foreground: var(--cf-ink);
+  --border: #3a3147; /* subtle iron-violet border */
+  --input: #7a6a8c; /* 3.43:1 on card — field boundaries stay visible */
+  --ring: var(--cf-potion); /* arcane teal focus ring */
+  --radius: 0.75rem;
+
+  --chart-1: var(--cf-amber);
+  --chart-2: var(--cf-brass);
+  --chart-3: #4fbf96; /* emerald */
+  --chart-4: var(--cf-potion); /* arcane teal */
+  --chart-5: #a98bea; /* arcane violet */
+
+  /* Deep obsidian sidebar rail (bone text 13.4:1). */
+  --sidebar: #130f1d;
+  --sidebar-foreground: var(--cf-parchment);
+  --sidebar-primary: var(--cf-brass);
+  --sidebar-primary-foreground: var(--cf-ink);
+  --sidebar-accent: var(--cf-control);
+  --sidebar-accent-foreground: var(--cf-parchment);
+  --sidebar-border: #2a2138;
+  --sidebar-ring: var(--cf-potion);
+}
+
+/* Fixed dark theme: the starter ThemeProvider's `.dark` class must not flip
+   color-scheme or any token. */
+.dark {
+  color-scheme: dark;
+}
+
+/* Rounded, deeply elevated panel frame — replaces the old pixel-notched
+   clip-path. Applied to the PixelPanel frame layer; the legacy clipped shadow
+   strip behind panels (`bg-cf-shadow pixel-notch`) is hidden in the base layer
+   below. */
+@utility pixel-notch {
+  border-radius: var(--cf-radius-panel);
+  box-shadow:
+    0 18px 40px -18px rgb(0 0 0 / 0.78),
+    0 4px 12px rgb(0 0 0 / 0.42);
+
+  &[data-slot="pixel-panel-frame"] {
+    box-shadow: var(--shadow-hard);
+  }
+}
+
+/* Rounded inner surface that nests cleanly inside the 2px frame ring. */
+@utility pixel-notch-inner {
+  border-radius: var(--cf-radius-inner);
+}
+
+/* Clean 2px arcane-teal focus ring on a 2px offset, with a bronze edge. */
+@utility pixel-focus {
+  &:focus-visible {
+    outline: 2px solid var(--cf-potion);
+    outline-offset: 2px;
+    border-color: var(--cf-frame);
+  }
+}
+
+/* De-pixelized: art is smooth-shaded now, so browsers may use their default
+   image smoothing instead of nearest-neighbour scaling. */
+@utility pixelated {
+  image-rendering: auto;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    @apply bg-background font-sans;
+    color-scheme: dark;
+  }
+  body {
+    @apply bg-background font-body text-foreground antialiased;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    min-height: 100svh;
+    line-height: 1.5;
+    text-rendering: optimizeLegibility;
+  }
+  /* Focus: clean 2px arcane-teal ring, 2px offset, on every surface. */
+  :focus-visible {
+    outline: 2px solid var(--cf-potion);
+    outline-offset: 2px;
+  }
+  /* Arcane violet selection with warm bone text (7.4:1). */
+  ::selection {
+    background-color: #4c3590;
+    color: #f8f2e6;
+  }
+
+  /* Legacy pixel-era markup still rendered by a couple of components:
+       - `bg-cf-shadow … pixel-notch` strips were hard-shadow backings clipped
+         behind panels/plaques — hide them so panels keep only their soft box-
+         shadow while `bg-cf-shadow/60` scrims stay near-black;
+       - wood title bars sit flush on the rounded panel surface — round their
+         top corners to match instead of poking square corners through it. */
+  .pixel-notch.bg-cf-shadow,
+  [data-slot="pixel-panel-shadow"] {
+    display: none;
+  }
+  [data-slot="wood-title-bar"] {
+    border-top-left-radius: var(--cf-radius-inner);
+    border-top-right-radius: var(--cf-radius-inner);
+  }
+}
+
+/* ---------------------------------------------------------------------------
+   Dark-fantasy compatibility layer for legacy light-theme utility pairings.
+
+   Components still phrase things in the old "warm parchment" vocabulary
+   (`bg-cf-parchment text-foreground`, `border-cf-oak/35`, `bg-cf-frost`,
+   `bg-cf-brass text-foreground`…). Rather than touching TSX, these rules live
+   in the utilities layer *after* Tailwind's generated utilities, so they win
+   ties at equal specificity; state variants (hover:, focus-visible:, aria-*,
+   data-[…]:) carry higher specificity and keep working unchanged.
+   ------------------------------------------------------------------------- */
+@layer utilities {
+  /* 1 ── "Parchment" surfaces become smoked-vellum / deep plum-iron with
+       warm bone text. The raw --cf-parchment token stays bone-coloured for
+       `text-cf-parchment`, borders at alpha, and SVG paper highlights. */
+  .bg-cf-parchment,
+  .bg-cf-parchment\/50,
+  .bg-cf-parchment\/70,
+  .bg-cf-parchment\/80,
+  .bg-cf-parchment\/95 {
+    color: var(--cf-parchment);
+  }
+  .bg-cf-parchment {
+    background-color: var(--cf-control);
+  }
+  .bg-cf-parchment\/50 {
+    background-color: color-mix(in oklab, var(--cf-control) 50%, transparent);
+  }
+  .bg-cf-parchment\/70 {
+    background-color: color-mix(in oklab, var(--cf-control) 70%, transparent);
+  }
+  .bg-cf-parchment\/80 {
+    background-color: color-mix(in oklab, var(--cf-control) 80%, transparent);
+  }
+  .bg-cf-parchment\/95 {
+    background-color: color-mix(in oklab, var(--cf-control) 95%, transparent);
+  }
+
+  /* 2 ── Panel & sheet surfaces: obsidian-vellum gradient over the plum
+       base, with a tarnished-brass bevel ring on the PixelPanel frame. */
+  [data-slot="pixel-panel-surface"],
+  [data-slot="sheet-content"],
+  [data-slot="help-sheet"] {
+    background-color: var(--cf-vellum);
+    background-image: linear-gradient(
+      180deg,
+      var(--cf-panel-top) 0%,
+      var(--cf-panel-bottom) 100%
+    );
+    box-shadow: inset 0 1px 0 rgb(236 227 208 / 0.05);
+  }
+  [data-tone="wood"] [data-slot="pixel-panel-surface"] {
+    background-color: var(--cf-deepwood);
+    background-image: linear-gradient(180deg, #271f3b 0%, #15101e 100%);
+  }
+  [data-slot="pixel-panel-frame"] {
+    background-color: #2a2138;
+    background-image: linear-gradient(
+      150deg,
+      #bd9362 0%,
+      #5e4862 36%,
+      #2b2239 68%,
+      #906d48 100%
+    );
+  }
+
+  /* 3 ── Legacy dark-ink utilities sit on dark surfaces now: flip them to
+       bone / muted bone. Auth headings, field labels, links, inputs
+       (`bg-card text-cf-walnut`), password toggles and hotspot captions. */
+  [data-slot="pixel-panel-surface"] .text-cf-walnut,
+  .bg-card.text-cf-walnut,
+  .bg-card .text-cf-walnut {
+    color: var(--cf-parchment);
+  }
+  [data-slot="pixel-panel-surface"] .text-cf-deepwood,
+  .bg-card .text-cf-deepwood {
+    color: var(--muted-foreground);
+  }
+  [data-slot="pixel-panel-surface"] .hover\:text-cf-walnut:hover {
+    color: var(--cf-parchment);
+  }
+  [data-slot="pixel-panel-surface"] .hover\:text-cf-deepwood:hover {
+    color: var(--cf-brass);
+  }
+  /* Hotspot plates (3D hub overlays): `bg-cf-frost` / `bg-cf-parchment*`
+       plates still carry legacy dark ink on the plate and its caption. */
+  .bg-cf-frost.text-cf-walnut,
+  .bg-cf-frost .text-cf-walnut,
+  .bg-cf-frost.text-cf-deepwood,
+  .bg-cf-frost .text-cf-deepwood {
+    color: var(--cf-parchment);
+  }
+  .bg-cf-parchment .text-cf-deepwood,
+  .bg-cf-parchment\/95 .text-cf-deepwood {
+    color: var(--muted-foreground);
+  }
+
+  /* 4 ── Solid antique-gold / brass / coin surfaces are the only bright
+       surfaces left: force near-black ink on them, whatever legacy text
+       utility (text-foreground, text-cf-walnut…) was paired with them. */
+  .bg-cf-amber,
+  .bg-cf-brass,
+  .bg-cf-coin,
+  .bg-cf-amber.text-cf-walnut,
+  .bg-cf-amber.text-foreground,
+  .bg-cf-brass.text-cf-walnut,
+  .bg-cf-brass.text-foreground,
+  [data-slot="pixel-panel-surface"] .bg-cf-amber,
+  [data-slot="pixel-panel-surface"] .bg-cf-brass {
+    color: var(--cf-ink);
+  }
+
+  /* Solid ember fills keep bone text (4.76:1) — raw --cf-alert stays the
+       lighter ember used for error text and borders on dark surfaces. */
+  .bg-cf-alert,
+  [data-slot="pixel-panel-surface"] .bg-cf-alert {
+    background-color: var(--cf-ember-deep);
+    color: var(--cf-parchment);
+  }
+
+  /* 5 ── Translucent brass highlights: keep the gold tint gentle over dark
+       surfaces so bone text on highlighted rows/chips stays AA (30% gold over
+       vellum → 6.56:1; the old 40–60% mixes dropped to 2.9–4.2:1). */
+  .bg-cf-brass\/40,
+  .bg-cf-brass\/50,
+  .bg-cf-brass\/60,
+  .hover\:bg-cf-brass\/50:hover,
+  [class~="aria-checked:bg-cf-brass/40"][aria-checked="true"],
+  [class~="aria-pressed:bg-cf-brass/40"][aria-pressed="true"],
+  [class~="data-[highlighted]:bg-cf-brass/45"][data-highlighted] {
+    background-color: color-mix(in oklab, var(--cf-brass) 30%, transparent);
+  }
+
+  /* 6 ── Antique-bronze "oak" text (labels, overlines, icons on panels):
+       the raw oak token is a blackened bronze for title-bar gradients and
+       tiles, so text uses the lighter bronze-gold (8.9:1 on vellum). */
+  .text-cf-oak {
+    color: var(--cf-bronze-text);
+  }
+  .text-cf-oak\/60 {
+    color: color-mix(in oklab, var(--cf-bronze-text) 72%, transparent);
+  }
+
+  /* 7 ── Tarnished-brass borders. The raw alpha borders were tuned for a
+       cream page; over obsidian they vanish, so borders are lifted into
+       color-mix() of the brass frame token (inputs ≈ 3.3:1 on card, button
+       rims ≈ 3:1 against the panel). */
+  .border-cf-frame\/20 {
+    border-color: color-mix(in oklab, var(--cf-frame) 55%, transparent);
+  }
+  .border-cf-frame\/15 {
+    border-color: color-mix(in oklab, var(--cf-frame) 42%, transparent);
+  }
+  .border-cf-frame\/10 {
+    border-color: color-mix(in oklab, var(--cf-frame) 30%, transparent);
+  }
+  .border-cf-oak\/20 {
+    border-color: color-mix(in oklab, var(--cf-frame) 28%, transparent);
+  }
+  .border-cf-oak\/25 {
+    border-color: color-mix(in oklab, var(--cf-frame) 36%, transparent);
+  }
+  .border-cf-oak\/30 {
+    border-color: color-mix(in oklab, var(--cf-frame) 44%, transparent);
+  }
+  .border-cf-oak\/35 {
+    border-color: color-mix(in oklab, var(--cf-frame) 66%, transparent);
+  }
+  .border-cf-oak\/40,
+  .hover\:border-cf-oak\/40:hover {
+    border-color: color-mix(in oklab, var(--cf-frame) 72%, transparent);
+  }
+  .border-cf-oak\/50 {
+    border-color: color-mix(in oklab, var(--cf-frame) 80%, transparent);
+  }
+  .border-cf-oak\/60 {
+    border-color: color-mix(in oklab, var(--cf-frame) 88%, transparent);
+  }
+  .border-cf-oak\/70 {
+    border-color: color-mix(in oklab, var(--cf-frame) 95%, transparent);
+  }
+  .focus-visible\:border-cf-oak:focus-visible {
+    border-color: var(--cf-frame);
+  }
+  .border-cf-walnut\/40,
+  .border-cf-walnut\/50 {
+    border-color: color-mix(in oklab, var(--cf-frame) 60%, transparent);
+  }
+  .border-cf-walnut\/60 {
+    border-color: color-mix(in oklab, var(--cf-frame) 40%, transparent);
+  }
+  .border-cf-deepwood\/10 {
+    border-color: color-mix(in oklab, var(--cf-frame) 16%, transparent);
+  }
+  .border-cf-deepwood\/15 {
+    border-color: color-mix(in oklab, var(--cf-frame) 22%, transparent);
+  }
+  .border-cf-deepwood\/30 {
+    border-color: color-mix(in oklab, var(--cf-frame) 30%, transparent);
+  }
+
+  /* 8 ── Bronze dividers, skeletons and title-bar rules (the raw oak wash is
+       nearly invisible over obsidian). */
+  .bg-cf-oak\/30 {
+    background-color: color-mix(in oklab, var(--cf-frame) 30%, transparent);
+  }
+  .bg-cf-oak\/60 {
+    background-color: color-mix(in oklab, var(--cf-frame) 42%, transparent);
+  }
+  [data-slot="wood-title-bar"] {
+    border-bottom-color: color-mix(in oklab, var(--cf-frame) 42%, transparent);
+    box-shadow: inset 0 1px 0 rgb(236 227 208 / 0.08);
+  }
+  [data-slot="workbench-topbar"] {
+    border-bottom-color: color-mix(in oklab, var(--cf-frame) 42%, transparent);
+  }
+
+  /* 9 ── Hover washes in title bars / dark buttons: lighten with a bone
+       veil instead of a dark aubergine wash that disappears on obsidian. */
+  .hover\:bg-cf-walnut\/30:hover {
+    background-color: rgb(236 227 208 / 0.14);
+  }
+
+  /* 9b ── Restore the 2px arcane-teal focus ring on controls whose shadcn
+       base carries `outline-none`: that utility sets --tw-outline-style: none
+       on the same element, which otherwise cancels `focus-visible:outline-2`
+       (inputs, PendingButton, logo grid, drag handle). */
+  .focus-visible\:outline-2:focus-visible,
+  .focus\:outline-2:focus {
+    outline-style: solid;
+  }
+
+  /* 10 ── Heavy shadow scrims behind dialogs/sheets and arcane atmospheric
+       backdrops (violet ritual glow + candle-gold underglow + teal haze). */
+  [data-slot="dialog-overlay"],
+  [data-slot="sheet-overlay"] {
+    background-color: rgb(5 4 10 / 0.72);
+    backdrop-filter: blur(3px);
+  }
+  [data-slot="landing-backdrop"] {
+    background-image:
+      radial-gradient(
+        ellipse at 70% 30%,
+        rgb(88 58 152 / 0.42) 0%,
+        transparent 58%
+      ),
+      radial-gradient(
+        ellipse at 10% 94%,
+        rgb(217 168 78 / 0.16) 0%,
+        transparent 55%
+      ),
+      radial-gradient(
+        ellipse at 32% 8%,
+        rgb(46 143 154 / 0.12) 0%,
+        transparent 48%
+      );
+  }
+  [data-slot="auth-backdrop"] {
+    background-image:
+      radial-gradient(
+        ellipse at 50% 24%,
+        rgb(92 60 160 / 0.42) 0%,
+        transparent 62%
+      ),
+      radial-gradient(
+        ellipse at 50% 112%,
+        rgb(217 168 78 / 0.2) 0%,
+        transparent 55%
+      ),
+      radial-gradient(
+        ellipse at 86% 72%,
+        rgb(46 143 154 / 0.12) 0%,
+        transparent 50%
+      );
+  }
+  [data-slot="workbench-vignette"] {
+    background-image:
+      radial-gradient(
+        ellipse at 50% 22%,
+        rgb(64 44 110 / 0.32) 0%,
+        transparent 55%
+      ),
+      radial-gradient(
+        ellipse at center,
+        transparent 34%,
+        rgb(4 3 8 / 0.78) 100%
+      );
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

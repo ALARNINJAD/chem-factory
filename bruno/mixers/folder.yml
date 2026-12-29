@@ -1,0 +1,20 @@
+info:
+  name: mixers
+  type: folder
+  seq: 6
+  description: >-
+    Protected mixer roster endpoints. Send "Authorization: Bearer
+    {{access_token}}". A player owns up to 4 mixer slots: slot 1 starts free
+    at tier 0 (Woody); slots 2, 3 and 4 cost 800, 1600 and 3200 coins and
+    start at tier 0. Tiers and speed factors: woody x1.0, rocky x1.25, iron
+    x1.6, bronze x2.0, silver x2.5, golden x3.2, diamond x4.0,
+    rainbow_magician x5.0; upgrade costs to reach the next tier are 200, 400,
+    800, 1500, 2500, 4000, 6000. A mixer is occupied from Mix until Pick
+    (ready mixes still occupy it); upgrades are allowed only while idle.
+    Errors use {"error", "message"}: 400 "invalid mixer id", 401 "missing
+    token" / "invalid token", 404 "mixer not found" (missing or not owned),
+    409 "max mixers reached" / "mixer busy" / "mixer already at max tier" /
+    "insufficient balance", 500 generic.
+
+request:
+  auth: inherit

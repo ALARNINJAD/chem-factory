@@ -1,0 +1,14 @@
+info:
+  name: materials
+  type: folder
+  seq: 7
+  description: >-
+    Protected material favorite endpoints. Send "Authorization: Bearer
+    {{access_token}}". Favorites are per user and idempotent; the "favorite"
+    flag in inventory, market, mix and robot-event responses reflects the
+    requesting user's favorites. Errors use {"error", "message"}: 400 "invalid
+    material id", 401 "missing token" / "invalid token", 404 "material not
+    found", 500 generic.
+
+request:
+  auth: inherit

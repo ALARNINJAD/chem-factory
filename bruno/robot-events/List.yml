@@ -1,0 +1,43 @@
+info:
+  name: List
+  type: http
+  seq: 1
+  description: >-
+    GET /api/robot-events. Requires "Authorization: Bearer {{access_token}}".
+    Optional query include_acknowledged=true also returns acknowledged events;
+    any other value (trimmed, case-insensitive) or omitting it returns only
+    unacknowledged events, never a 400. The include_acknowledged query
+    parameter in this request is disabled by default: enable it in Bruno (or
+    call /api/robot-events?include_acknowledged=true) to include acknowledged
+    events. Success 200 {"events": [...]} ordered by id asc, or {"events":
+    null} when empty. Each event has id, material_id, material_name,
+    material_type, material_logo, favorite, sold_count, material_price,
+    amount (units in the sale that emptied the listing), price (unit price at
+    sale time), market_id (listing id at sale time), created_at,
+    acknowledged_at (null until acked). Events are created only for
+    player-owned listings emptied by a player Buy of all remaining units or by
+    a Workshop NPC buyout after 20 seconds (so an event can appear with no
+    second human buyer; Workshop amount = full listing amount, price =
+    material.Price, seller credited and granted XP, sold_count incremented,
+    no buyer debited). Partial player sales and admin listings create no
+    event. Events are never deleted and GET never marks them (at-least-once
+    delivery: dedupe by id). Errors: 401, 404 "material not found".
+
+http:
+  method: GET
+  url: "{{base_url}}/api/robot-events"
+  params:
+    - name: include_acknowledged
+      value: "true"
+      type: query
+      disabled: true
+  headers:
+    - name: Authorization
+      value: Bearer {{access_token}}
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

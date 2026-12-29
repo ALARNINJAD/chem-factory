@@ -1,0 +1,25 @@
+info:
+  name: Expand
+  type: http
+  seq: 4
+  description: >-
+    POST /api/market/expand. Requires "Authorization: Bearer {{access_token}}".
+    No request body (any body is ignored). Expands the caller's market from 10
+    to 20 spaces for 500 coins (one-time). Success 200 {"message": "market
+    expanded successfully", "market_slots_used": 2, "market_slots_total": 20,
+    "cost": 500, "balance": 120}. Errors: 401, 409 "market already expanded"
+    (already at 20 spaces; checked before balance) / "insufficient balance".
+
+http:
+  method: POST
+  url: "{{base_url}}/api/market/expand"
+  headers:
+    - name: Authorization
+      value: Bearer {{access_token}}
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

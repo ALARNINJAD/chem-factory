@@ -1,0 +1,31 @@
+info:
+  name: Export
+  type: http
+  seq: 1
+  description: >-
+    GET /api/inventory/export. Requires "Authorization: Bearer
+    {{access_token}}". Success 200: slots (always an array, one entry per
+    owned slot ordered by slot_index asc, each with slot_index, capacity,
+    material_id, material_name, amount, material_type, material_logo,
+    favorite, sold_count, material_price, date_time, is_legacy_overfull), slots_total,
+    slots_used, shelves_owned, next_shelf_cost (300 or 600, null at 30 slots),
+    slot_upgrade_cost (150), balance, and inventory_list (aggregated per
+    distinct material: amount summed across slots, id and date_time from the
+    lowest slot_index holding it, plus material metadata; null when no
+    material is owned). Empty slots have material_id null, material_name ""
+    and zero meta (material_type "", material_logo null, favorite false,
+    sold_count 0, material_price 0). Errors: 401, 404 "material not found" / "user not found".
+
+http:
+  method: GET
+  url: "{{base_url}}/api/inventory/export"
+  headers:
+    - name: Authorization
+      value: Bearer {{access_token}}
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

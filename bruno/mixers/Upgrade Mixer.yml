@@ -1,0 +1,30 @@
+info:
+  name: Upgrade Mixer
+  type: http
+  seq: 3
+  description: >-
+    POST /api/mixers/1/upgrade. Requires "Authorization: Bearer
+    {{access_token}}". No request body (any body is ignored). Path parameter
+    id is the mixer_id (replace 1 with an owned mixer id from GET /api/mixers).
+    Raises an owned idle mixer by one tier; the cost is the current tier's
+    upgrade cost: 200 (woody), 400 (rocky), 800 (iron), 1500 (bronze), 2500
+    (silver), 4000 (golden), 6000 (diamond). Success 200 {"message": "mixer
+    upgraded successfully", "mixer": {<MixerState at the new tier>}, "cost":
+    200, "balance": 300}. Errors: 400 "invalid mixer id", 401, 404 "mixer not
+    found" (missing or not owned), 409 "mixer already at max tier" (tier 7,
+    checked before busy) / "mixer busy" (mixing or ready; naming does not
+    free it) / "insufficient balance".
+
+http:
+  method: POST
+  url: "{{base_url}}/api/mixers/1/upgrade"
+  headers:
+    - name: Authorization
+      value: Bearer {{access_token}}
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

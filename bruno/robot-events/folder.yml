@@ -1,0 +1,19 @@
+info:
+  name: robot-events
+  type: folder
+  seq: 8
+  description: >-
+    Protected robot-event endpoints. Send "Authorization: Bearer
+    {{access_token}}". A robot event is created when a player-owned market
+    listing is emptied by a player Buy of all remaining units or by the
+    Workshop NPC buyout after 20 seconds (never for admin listings or partial
+    player sales); a rolled-back transaction creates nothing. Event meta
+    includes material_price, favorite and sold_count. Events are
+    durable and never deleted, and GET never marks or deletes anything, so
+    delivery is at-least-once: dedupe by id and ack after playing the robot
+    animation. Errors use {"error", "message"}: 400 "invalid event id", 401
+    "missing token" / "invalid token", 404 "robot event not found" (missing
+    or another user's event) / "material not found", 500 generic.
+
+request:
+  auth: inherit

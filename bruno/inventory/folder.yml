@@ -1,0 +1,20 @@
+info:
+  name: inventory
+  type: folder
+  seq: 3
+  description: >-
+    Protected inventory endpoints. Send "Authorization: Bearer
+    {{access_token}}". A new user owns 10 slots (slot_index 1..10, capacity
+    10); each shelf adds 10 empty slots (slots 11..20 cost 300, slots 21..30
+    cost 600, max 30 slots); upgrading a slot raises its capacity from 10 to
+    20 for 150 coins. Adding items fills matching partial slots first then
+    empty slots and is all-or-nothing; consuming drains the highest
+    slot_index first. Legacy holdings are migrated unchanged and may be
+    overfull (is_legacy_overfull true). Errors use {"error", "message"}: 400
+    "invalid slot index" or invalid body, 401 "missing token" / "invalid
+    token", 404 "slot not found" / "material not found" / "user not found",
+    409 "inventory full", "insufficient items", "insufficient balance", "max
+    inventory shelves reached", "slot already upgraded", 500 generic.
+
+request:
+  auth: inherit

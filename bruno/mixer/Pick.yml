@@ -1,0 +1,39 @@
+info:
+  name: Pick
+  type: http
+  seq: 3
+  description: >-
+    PATCH /api/mixer. Requires "Authorization: Bearer {{access_token}}". Body:
+    id (mix id > 0); replace the placeholder value. Pick deletes the mix,
+    frees its mixer, adds the material to inventory slots and grants
+    +material.MixTime XP once the timer based on duration_seconds (legacy
+    mixes use the legacy fallback) has elapsed. Success 200 {"is_picked": true, "is_new": false,
+    "remaining_seconds": 0, "message": "material picked successfully"}. If
+    the timer has not elapsed (or an unnamed mix has no name yet), it returns
+    200 with is_picked false, the remaining_seconds or is_new true, and an
+    explanatory message; nothing changes. Errors: 400 "invalid mix id" or
+    invalid body, 401, 403 "forbidden" for a mix owned by another user, 404
+    "mix not found", 409 "inventory full" (the mix stays ready, the mixer
+    stays occupied, no XP is granted).
+
+http:
+  method: PATCH
+  url: "{{base_url}}/api/mixer"
+  headers:
+    - name: Content-Type
+      value: application/json
+    - name: Authorization
+      value: Bearer {{access_token}}
+  body:
+    type: json
+    data: |-
+      {
+          "id": 1
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

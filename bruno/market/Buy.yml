@@ -1,0 +1,48 @@
+info:
+  name: Buy
+  type: http
+  seq: 2
+  description: >-
+    POST /api/market/buy. Requires "Authorization: Bearer {{access_token}}".
+    Body: market_id (> 0), amount (1..10); replace the placeholder values.
+    Success 200 {"message": "purchase completed successfully", "material_id":
+    1, "amount": 1, "sold_count": 4, "favorite": false} (sold_count is the
+    value after the increment; favorite is the buyer's flag for the material).
+    Buying all remaining units of a player-owned listing deletes the listing
+    (freeing a market space) and creates a robot event for the seller; partial
+    sales and admin listings create no event. Economy v2: player-to-player
+    buys move balance and goods only and grant NO seller or discoverer XP (XP
+    comes only from Workshop buyouts, naming and picking); the buyer pays
+    amount * material_price and, for a player listing, the seller is credited
+    the same amount. A full player buyout emits the robot event with
+    amount/price and meta including material_price, favorite (requesting
+    user's flag when the seller lists events) and sold_count. Player buys take priority
+    over the 20 s Workshop auto-buy; if the Workshop already settled the
+    listing, Buy returns 404 "market not found". Errors: 400 "invalid market id"
+    / "invalid market amount" (message "amount must be between 1 and 10") /
+    invalid body, 401, 404 "market not found" / "material not found", 409
+    "cannot buy own item", "insufficient items", "insufficient balance",
+    "inventory full" (any 409 rolls the whole purchase back).
+
+http:
+  method: POST
+  url: "{{base_url}}/api/market/buy"
+  headers:
+    - name: Content-Type
+      value: application/json
+    - name: Authorization
+      value: Bearer {{access_token}}
+  body:
+    type: json
+    data: |-
+      {
+          "market_id": 1,
+          "amount": 1
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

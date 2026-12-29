@@ -1,0 +1,51 @@
+info:
+  name: Mix
+  type: http
+  seq: 2
+  description: >-
+    POST /api/mixer. Requires "Authorization: Bearer {{access_token}}". Body:
+    first_ingredient_id and second_ingredient_id (> 0; the same ingredient is
+    allowed and consumes 2 x amount), amount (1..10), optional mixer_id
+    (owned mixer id; omit or send 0 to auto-pick the lowest-slot idle owned
+    mixer); replace the placeholder values. A new user owns one Woody mixer
+    (slot 1, mixer_id 1, speed x1.0). Duration is max(1s, ceil(base / speed
+    factor)), where base is the named recipe's mix_time (when > 0) or 30
+    seconds for an unnamed discovery recipe. Success 200 MixResponse with
+    message: id, user_id, first/second ingredient ids and names, username,
+    material_name, amount, date_time, remaining_seconds, is_new, mixer_id,
+    duration_seconds, ready_at, material_id, material_type, material_logo,
+    favorite, sold_count, material_price. For an unnamed recipe (is_new true):
+    material_name "", material_id 0, zero meta (material_type "",
+    material_logo null, favorite false, sold_count 0, material_price 0) and
+    the Economy v2 naming hints suggested_price and max_price (computed from
+    the ingredient prices and the 30 s discovery mix time; named recipes omit
+    them). Errors: 400 "invalid ingredient id" /
+    "invalid mix amount" / invalid body, 401, 404 "material not found" /
+    "mixer not found" (explicit mixer_id missing or not owned), 409 "mixer
+    busy" (explicit mixer is mixing or ready), "no idle mixer" (no mixer_id
+    and every owned mixer is occupied), "insufficient items".
+
+http:
+  method: POST
+  url: "{{base_url}}/api/mixer"
+  headers:
+    - name: Content-Type
+      value: application/json
+    - name: Authorization
+      value: Bearer {{access_token}}
+  body:
+    type: json
+    data: |-
+      {
+          "first_ingredient_id": 1,
+          "second_ingredient_id": 2,
+          "amount": 1,
+          "mixer_id": 0
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

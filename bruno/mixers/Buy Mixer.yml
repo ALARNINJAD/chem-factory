@@ -1,0 +1,26 @@
+info:
+  name: Buy Mixer
+  type: http
+  seq: 2
+  description: >-
+    POST /api/mixers/slots. Requires "Authorization: Bearer {{access_token}}".
+    No request body (any body is ignored). Buys the next mixer slot: slot 2
+    costs 800, slot 3 costs 1600, slot 4 costs 3200; the new mixer starts at
+    tier 0 (Woody, speed x1.0) and is idle. Success 200 {"message": "mixer
+    purchased successfully", "mixer": {<MixerState of the new slot>},
+    "balance": 120}. Errors: 401, 409 "max mixers reached" (all 4 slots
+    already owned; checked before balance) / "insufficient balance".
+
+http:
+  method: POST
+  url: "{{base_url}}/api/mixers/slots"
+  headers:
+    - name: Authorization
+      value: Bearer {{access_token}}
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

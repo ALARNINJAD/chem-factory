@@ -1,0 +1,44 @@
+info:
+  name: Register
+  type: http
+  seq: 2
+  description: >-
+    POST /api/auth/register (public). Body: username (1-50 characters),
+    password (1-72 bytes). Success 201 {"message": "registration successful"};
+    no token is returned, so run Login next. Errors: 400 invalid input/body,
+    403 "user already exists".
+
+http:
+  method: POST
+  url: "{{base_url}}/api/auth/register"
+  headers:
+    - name: Content-Type
+      value: application/json
+  body:
+    type: json
+    data: |-
+      {
+          "username": "username",
+          "password": "password"
+      }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        var jsonData = res.getBody();
+        var token = jsonData?.token
+          || jsonData?.access_token
+          || jsonData?.data?.access_token
+          || jsonData?.data?.token;
+
+        if (token) {
+          bru.setVar('access_token', token);
+        }
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

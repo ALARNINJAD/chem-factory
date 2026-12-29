@@ -1,0 +1,26 @@
+info:
+  name: market
+  type: folder
+  seq: 4
+  description: >-
+    Protected market endpoints. Send "Authorization: Bearer {{access_token}}".
+    Each seller has 10 market spaces (expandable once to 20 for 500 coins) and
+    may list at most 10 units of a given material; Buy and Set For Sell
+    amounts are both 1..10. A sold-out player listing is deleted, frees its
+    space, and creates a robot event for the seller; admin listings (user_id
+    0) are exempt from caps/spaces and never auto-bought. Economy v2 Workshop
+    NPC buyer: a player listing not bought by a player within 20 seconds is
+    auto-bought by the Workshop at material.Price (adding units resets the
+    timer; legacy listings with null npc_buy_at are never auto-bought); the
+    seller is credited and gains XP, while player-to-player Buy grants no XP.
+    Market listings and robot events expose material_price in meta. Errors
+    use {"error", "message"}: 400
+    invalid input/body ("invalid market amount" has message "amount must be
+    between 1 and 10"), 401 "missing token" / "invalid token", 404 "market not
+    found" / "material not found" / "user not found", 409 "cannot buy own
+    item", "insufficient items", "insufficient balance", "inventory full",
+    "listing limit reached", "no free market spaces", "market already
+    expanded", 500 generic.
+
+request:
+  auth: inherit

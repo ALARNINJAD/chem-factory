@@ -1,0 +1,30 @@
+info:
+  name: Mixes
+  type: http
+  seq: 1
+  description: >-
+    GET /api/mixer. Requires "Authorization: Bearer {{access_token}}".
+    Success 200 {"mixes": [...]} for every mix owned by the caller across all
+    owned mixers plus legacy mixes, ordered by id asc, or {"mixes": null}
+    when there are none. Each entry is a MixResponse without message: includes
+    mixer_id (null for legacy mixes, which occupy no mixer),
+    duration_seconds, ready_at, material_id and material metadata
+    (material_type, material_logo, favorite, sold_count, material_price).
+    Entries for unnamed recipes (is_new true) include suggested_price and
+    max_price (30 s discovery mix time, zero material_price); named entries
+    omit suggested_price/max_price. Errors: 401, 404 "material not found" /
+    "user not found".
+
+http:
+  method: GET
+  url: "{{base_url}}/api/mixer"
+  headers:
+    - name: Authorization
+      value: Bearer {{access_token}}
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

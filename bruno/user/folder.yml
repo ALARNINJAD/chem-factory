@@ -1,0 +1,12 @@
+info:
+  name: user
+  type: folder
+  seq: 2
+  description: >-
+    Protected user endpoints. Send "Authorization: Bearer {{access_token}}"
+    (strict Bearer scheme; raw tokens are rejected). Errors use
+    {"error", "message"}: 401 "missing token" / "invalid token", 404 "user not
+    found", 500 generic.
+
+request:
+  auth: inherit

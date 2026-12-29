@@ -1,0 +1,14 @@
+info:
+  name: auth
+  type: folder
+  seq: 1
+  description: >-
+    Public auth endpoints. Login returns {"user_id", "token", "message"} and
+    its after-response script saves "token" into {{access_token}}. Register
+    returns 201 {"message": "registration successful"}. Errors use
+    {"error", "message"}: 400 invalid input or body, 401 "invalid credentials"
+    for both unknown username and wrong password on login, 403 "user already
+    exists" on duplicate registration.
+
+request:
+  auth: inherit
