@@ -18,6 +18,10 @@ Do not invent endpoints that are not in the code. Prefer the existing folder lay
 
 After each change, update related docs and the README so they stay accurate with the code.
 
+## Tests
+
+Do not keep `*_test.go` files in the repository. Only add `*_test.go` files temporarily while working, and delete them when your job is finished.
+
 ## graphify
 
 This project has a knowledge graph at graphify-out/ with god nodes, community structure, and cross-file relationships.

@@ -3,7 +3,8 @@
 //
 // Run it from the repository root: the default materials are read from
 // pkg/material/default_materials.json relative to the current working
-// directory. Configuration (DB_PATH, SECRET_KEY, ...) is loaded through
+// directory. Configuration (DB_HOST, DB_PORT, DB_USER, DB_PASSWORD, DB_NAME,
+// SECRET_KEY, ...) is loaded through
 // internal/config and the target database must already be migrated (see
 // cmd/migration).
 package main
@@ -18,13 +19,13 @@ import (
 	"time"
 
 	"chem-factory/internal/config"
-	marketsqlite "chem-factory/internal/modules/market/adapter/sqlite"
+	marketmysql "chem-factory/internal/modules/market/adapter/mysql"
 	marketdomain "chem-factory/internal/modules/market/domain"
-	materialsqlite "chem-factory/internal/modules/material/adapter/sqlite"
+	materialmysql "chem-factory/internal/modules/material/adapter/mysql"
 	materialdomain "chem-factory/internal/modules/material/domain"
 	"chem-factory/pkg/apperr"
 	"chem-factory/pkg/gameconfig"
-	"chem-factory/utils/sqlite"
+	"chem-factory/utils/mysql"
 )
 
 const (
@@ -55,7 +56,7 @@ func run() (retErr error) {
 		return fmt.Errorf("seed: load config: %w", err)
 	}
 
-	db, err := sqlite.New(cfg.DBPath)
+	db, err := mysql.New(mysql.Config{Host: cfg.DBHost, Port: cfg.DBPort, User: cfg.DBUser, Password: cfg.DBPassword, Name: cfg.DBName})
 	if err != nil {
 		return fmt.Errorf("seed: open database: %w", err)
 	}
@@ -74,14 +75,14 @@ func run() (retErr error) {
 	return nil
 }
 
-func seed(ctx context.Context, db *sqlite.Database) error {
+func seed(ctx context.Context, db *mysql.Database) error {
 	if err := createMaterials(ctx, db); err != nil {
 		return err
 	}
 	return createShopMaterials(ctx, db)
 }
 
-func createMaterials(ctx context.Context, db *sqlite.Database) error {
+func createMaterials(ctx context.Context, db *mysql.Database) error {
 	data, err := os.ReadFile(filepath.Join("pkg", "material", "default_materials.json"))
 	if err != nil {
 		return fmt.Errorf("seed: read %s (run from the repository root): %w", defaultMaterialsPath, err)
@@ -92,7 +93,7 @@ func createMaterials(ctx context.Context, db *sqlite.Database) error {
 		return fmt.Errorf("seed: parse %s: %w", defaultMaterialsPath, err)
 	}
 
-	repo := materialsqlite.NewMaterialRepo(db)
+	repo := materialmysql.NewMaterialRepo(db)
 
 	for _, m := range materials {
 		// An existing material is skipped; only a NotFound result means the
@@ -149,9 +150,9 @@ func createMaterials(ctx context.Context, db *sqlite.Database) error {
 	return nil
 }
 
-func createShopMaterials(ctx context.Context, db *sqlite.Database) error {
-	materialRepo := materialsqlite.NewMaterialRepo(db)
-	marketRepo := marketsqlite.NewMarketRepo(db)
+func createShopMaterials(ctx context.Context, db *mysql.Database) error {
+	materialRepo := materialmysql.NewMaterialRepo(db)
+	marketRepo := marketmysql.NewMarketRepo(db)
 
 	materials, err := materialRepo.All(ctx)
 	if err != nil {

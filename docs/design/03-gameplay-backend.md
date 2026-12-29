@@ -1,5 +1,7 @@
 # 03 — Cozy Factory Gameplay Backend Design (SE-3)
 
+> **Current implementation note:** the backend now uses MySQL (`utils/mysql`, `<module>/adapter/mysql`, `DB_*` env vars) instead of SQLite, and the root `docker-compose.yml` now runs the dev stack (`mysql`, `adminer`, `minio`). Schema management uses ordered SQL migration files embedded from `backend/internal/migration/migrations/` (`0001_initial_schema.sql`, `0002_upgrade_legacy_schema.sql`) tracked in the `schema_migrations` table, followed by the Go data backfill; GORM tags no longer create the schema (no `AutoMigrate`). Current paths and storage notes below are updated; the SQLite-specific DDL/backfill notes and historical task table describe the original SE-3 design.
+
 Status: design for developers, database specialist and devops. Binding inputs: `01-foundation.md`,
 `02-behavior-data.md`, the PO requirements A–I and the frozen PO decisions in the SE-3 brief.
 Where this doc and `02` differ, this doc wins; everything not mentioned here is unchanged.
@@ -142,9 +144,15 @@ works on empty or filled slots).
 
 ## 3. Data model
 
-All tables below are created by GORM `AutoMigrate` from adapter models (single source of truth).
+All tables below are created by the ordered SQL migration files in
+`backend/internal/migration/migrations/` (`0001_initial_schema.sql` fresh schema,
+`0002_upgrade_legacy_schema.sql` idempotent legacy upgrades; tracked in `schema_migrations`). The
+SQL files are the schema source of truth; GORM tags shown on models document the current columns,
+indexes and CHECKs but no longer create them. To add a migration, add the next numbered file (for
+example `0003_<description>.sql`) with statements terminated by `;`.
 No foreign-key constraints (consistent with the existing schema; ownership is enforced in repos).
-"DB-1 verifies" marks items the database specialist must confirm against SQLite/GORM behaviour.
+"DB-1 verifies" notes are historical SE-3 remarks about GORM/AutoMigrate behaviour (originally
+verified against SQLite); the current DDL lives explicitly in the SQL migration files.
 
 ### 3.1 `materials` — new columns (material module model)
 
@@ -227,17 +235,20 @@ func (InventorySlot) TableName() string { return "inventory_slots" }
 - Pair invariant `(material_id IS NULL AND amount = 0) OR (material_id IS NOT NULL AND amount >= 1)`:
   GORM `check:` tag `check:(material_id IS NULL AND amount = 0) OR (material_id IS NOT NULL AND amount >= 1)`
   on `Amount` (keep `amount >= 0` merged into the same expression: `check:(material_id IS NULL AND
-  amount = 0) OR (material_id IS NOT NULL AND amount >= 1)`). **DB-1 verifies** AutoMigrate emits
-  this CHECK on fresh and existing DBs; fallback is `CREATE TRIGGER`-free explicit DDL added in
-  `migration.Run` only if AutoMigrate cannot express it.
+  amount = 0) OR (material_id IS NOT NULL AND amount >= 1)`). Current implementation: this CHECK is
+  explicit DDL in the SQL migration files (`0001_initial_schema.sql` fresh schema,
+  `0002_upgrade_legacy_schema.sql` legacy upgrade). Historical SE-3 note: DB-1 was to verify that
+  AutoMigrate emitted this CHECK on fresh and existing DBs, with explicit DDL in `migration.Run` as
+  fallback; AutoMigrate is gone.
 - No row is ever deleted at runtime. Consuming a slot to 0 sets `material_id = NULL, amount = 0`
   (keeps `slot_index`, `capacity`, `date_time` unchanged). Adding to an empty slot sets
   `material_id`, `amount`, `date_time = now`; stacking keeps the existing `date_time`.
-- Old `inventory` table: model stays in `inventory/adapter/sqlite` **only** for migration/tests
+- Old `inventory` table: model stays in `inventory/adapter/mysql` **only** for migration/tests
   (rename file `legacy_inventory.model.go` or keep `Inventory` struct unchanged); the archive is
   never selected or written by runtime code. `InventoryRepo` is deleted; `domain.Inventory` stays
-  for the archive model mapping. `harness_test.go`'s `insertInventory` is replaced by
-  `insertSlot` (see §9).
+  for the archive model mapping. Historical SE-3 test-harness note (no `*_test.go` files are kept
+  per `AGENTS.md`; temporary tests only): the original `harness_test.go` `insertInventory` helper
+  was replaced by `insertSlot` (see §9).
 
 ### 3.4 `market_slots` (market module model)
 
@@ -554,7 +565,7 @@ caller; both idempotent (repeat PUT/DELETE → 200 unchanged). 200 PUT: `{ "mate
 "favorite": true, "message": "favorite added successfully" }`; 200 DELETE: `{ "material_id": 7,
 "favorite": false, "message": "favorite removed successfully" }`. Cross-user isolation is inherent
 (favorites are keyed by caller). Wiring: `internal/modules/material` gains `core/dto`, `core/port`,
-`core/usecase`, `adapter/http/handler`, `bootstrap` (the repository stays `adapter/sqlite`).
+`core/usecase`, `adapter/http/handler`, `bootstrap` (the repository stays `adapter/mysql`).
 
 ### 4.6 Robot events
 
@@ -592,13 +603,13 @@ sales.
 
 ## 5. Transactions, repository contracts, SQL patterns
 
-Every operation below runs inside `transactor.WithTx` (`BEGIN IMMEDIATE`, single connection).
+Every operation below runs inside `transactor.WithTx` (current implementation: MySQL transaction on the connection pool; original design: `BEGIN IMMEDIATE`, single connection).
 Repo methods take `ctx` and use `r.db.Extract(ctx)`. Errors: `gorm.ErrRecordNotFound` → NotFound;
 `gorm.ErrDuplicatedKey` → the semantic 409 named in the step; everything else → `apperr.Internal`.
 Reads inside the tx are authoritative (no other writer can interleave), but conditional updates
 still carry their predicate so a logic bug can never overdraw.
 
-### 5.1 Provisioning (`user/adapter/sqlite/user.repository.go`)
+### 5.1 Provisioning (`user/adapter/mysql/user.repository.go`)
 
 `UserRepo.Add(ctx, user) error` becomes transactional:
 
@@ -616,11 +627,12 @@ err := r.db.WithTx(ctx, func(txCtx context.Context) error {
 inserts use `r.db.Extract(txCtx)`. Failure of any insert rolls the user row back (no half-created
 player; concurrent register of the same name → exactly one 201, the loser hits the unique index).
 Test fixtures that insert users with raw GORM must call the exported helper
-`inventorysqlite.ProvisionUserSlots(ctx, db, userID, now)` + insert `market_slots` and mixer slot 1
-(or better: a single `usersqlite.NewUserRepo(db).Add(ctx, user)`), otherwise export shows zero
-slots. Document this in `harness_test.go` comments.
+`inventorymysql.ProvisionUserSlots(ctx, db, userID, now)` + insert `market_slots` and mixer slot 1
+(or better: a single `usermysql.NewUserRepo(db).Add(ctx, user)`), otherwise export shows zero
+slots. Temporary HTTP tests (if added, then deleted per `AGENTS.md`) should document this in their
+harness comments; the historical SE-3 `harness_test.go` is not kept in the repo.
 
-### 5.2 Inventory slot repository (`inventory/adapter/sqlite/inventory.repository.go`, rewritten)
+### 5.2 Inventory slot repository (`inventory/adapter/mysql/inventory.repository.go`, rewritten)
 
 ```go
 type MaterialFinder interface { FindByID(ctx context.Context, id uint) (materialdomain.Material, error) }
@@ -740,7 +752,7 @@ expanded`) → `DebitBalance(500)` → `Expand` → read balance → commit.
 New methods: `FindActiveByMixerID(ctx, mixerID uint) (mixdomain.Mix, error)` (NotFound when idle),
 `PickIdleMixerForUser` is **not** needed in this repo; mixer ownership lives in the `mixers` repo.
 
-New `mixers` repo (`internal/modules/mixers/adapter/sqlite`):
+New `mixers` repo (`internal/modules/mixers/adapter/mysql`):
 
 ```go
 func (r *MixersRepo) ListByUser(ctx, userID uint) ([]domain.Mixer, error)            // order slot_index asc
@@ -819,17 +831,31 @@ user_id = ? [AND acknowledged_at IS NULL]`); `AckOwned(ctx, id, userID uint, now
 ## 6. Migration, backfill and seed
 
 `internal/migration/migrate.go` keeps `Run(ctx, db)` as the single entrypoint (called by
-`cmd/migration` and the test harness). It performs **A** then **B**; no step deletes or truncates
-rows, drops tables/columns, or modifies the legacy `inventory` archive.
+`cmd/migration`; temporary tests may call it). It performs **A** then **B**; no step deletes or
+truncates rows, drops tables/columns, or modifies the legacy `inventory` archive.
 
-**A. AutoMigrate** over: `User`, `Material`, `Inventory` (legacy archive model, unchanged),
-`InventorySlot`, `MaterialFavorite`, `Market`, `MarketSlot`, `Mix`, `Mixer`, `RobotEvent`. On an
-existing DB this adds columns (`materials.type/logo/sold_count`, `mixes.mixer_id/duration_seconds`)
-with their defaults and creates the five new tables + indexes. AutoMigrate on SQLite may rebuild a
-table to add CHECK constraints — data is copied by GORM; **DB-1 verifies** on a copy of `sqlite.db`
-(row counts and values identical) and that `idx_inventory_slots_user_slot`,
-`idx_favorites_user_material`, `idx_mixers_user_slot` (unique) and `idx_mixes_mixer_active`
-(unique, `WHERE mixer_id IS NOT NULL`) exist with the expected SQL in `sqlite_master`.
+**A. SQL migrations** (`runner.go` + `sqlsplit.go`): embedded files from
+`backend/internal/migration/migrations/` apply in filename order on one dedicated database
+connection. The runner creates the tracking table `schema_migrations` (`id`, unique `migration`,
+`applied_at`), skips already-applied filenames, splits each file on top-level `;` (respecting
+strings and comments), runs every statement of a file, and records the filename only after all of
+its statements succeed; a failure stops the run and is not recorded. `0001_initial_schema.sql`
+creates the 10 application tables (`users`, `materials`, `inventory`, `market`, `mixes`,
+`inventory_slots`, `material_favorites`, `market_slots`, `mixers`, `robot_events`) with
+`CREATE TABLE IF NOT EXISTS` matching the current columns, defaults, indexes, unique keys and
+CHECKs. `0002_upgrade_legacy_schema.sql` idempotently upgrades the legacy five-table baseline via
+`information_schema` guards: adds `materials.type/logo/sold_count`, `mixes.mixer_id/duration_seconds`
+and the `market.npc_buy_at` column/indexes, and creates missing tables. Re-running skips applied
+files, so a second `migrate` is a no-op. GORM model tags are not the schema source of truth; add a
+migration by creating the next numbered file (for example `0003_<description>.sql`) with statements
+terminated by `;`. Backfill uses MySQL `INSERT IGNORE` for the idempotent inserts in B3.
+
+Historical SE-3 design note (SQLite era, superseded): step A originally ran GORM `AutoMigrate` over
+the 10 adapter models (`User`, `Material`, `Inventory`, `InventorySlot`, `MaterialFavorite`,
+`Market`, `MarketSlot`, `Mix`, `Mixer`, `RobotEvent`); on SQLite it relied on GORM rebuilding tables
+to add CHECK constraints and asserted indexes in `sqlite_master`. Temporary migration tests asserted
+table DDL/indexes through `mysqltest.TableDDL` (`SHOW CREATE TABLE`); no `*_test.go` files are kept
+in the repo (`AGENTS.md`).
 
 **B. Backfill** — one `db.WithTx` (all-or-nothing), steps in this order, each naturally idempotent:
 
@@ -842,8 +868,10 @@ table to add CHECK constraints — data is copied by GORM; **DB-1 verifies** on 
 | B5 | Legacy mix durations | `SELECT id, first_ingredient_id, second_ingredient_id FROM mixes WHERE duration_seconds = 0`; base = recipe material's `mix_time` when a material with that recipe exists (use `max(0, mix_time)`, so a 0-mix-time legacy recipe stays immediately ready as before), else `MixerDiscoverySeconds` (30); `UPDATE mixes SET duration_seconds=? WHERE id=? AND mixer_id IS NULL AND duration_seconds=0` | `duration_seconds` becomes non-zero except for the 0-mix-time edge, where the recomputed value is again 0 (stable, read fallback applies); **`mixer_id` is never set by backfill** |
 | B6 | Market / favorites / robot events | nothing to backfill | — |
 
-Baseline expectation on a **copy** of the current `sqlite.db` (2 users, 9 materials, 2 inventory
-rows both for user 2, 5 admin market rows, 1 legacy mix (user 2, ingredients 1+6, amount 1)):
+Historical SE-3 baseline expectation on a **copy** of the original local `sqlite.db` (2 users, 9
+materials, 2 inventory rows both for user 2, 5 admin market rows, 1 legacy mix (user 2, ingredients
+1+6, amount 1); that file is now an obsolete gitignored local artifact and current code/migration
+never reads it):
 users 2; materials 9 with `water=liquid`, `warm_air=gas`, other 7 `solid`, all 9 logos
 non-empty and valid; `inventory_slots` = 20 rows (10 per user; user 2 slots 1 and 2 filled from
 legacy rows `material_id 4,5` in ascending order — slot 1 = material 4 amounts 1, slot 2 =
@@ -873,7 +901,9 @@ logos as specified; run seed twice → same counts.
 
 ## 7. MinIO and asset tooling (no game-server dependency)
 
-### 7.1 `docker-compose.yml` (repo root, new; task I-1)
+### 7.1 `docker-compose.yml` (repo root; task I-1)
+
+> Current file: the same `docker-compose.yml` (project `chem-factory`) now defines `mysql` (`mysql:8.0.30`, `127.0.0.1:3306`, db/user/password `chem_factory`, root password `root`), `adminer` (`adminer:4.8.1`, `http://127.0.0.1:8080`, default server `mysql`), and `minio`, on network `chem-factory` with volumes `mysql_data` and `minio_data`. The MinIO-only design below is the original I-1 scope.
 
 ```yaml
 name: chem-factory
@@ -962,7 +992,7 @@ by this task, `go get github.com/minio/minio-go/v7@v7.3.0`, never `go mod tidy`)
   ```
   (bucket name interpolated from config; no `s3:ListBucket`, no `PutObject`/`DeleteObject` for
   anonymous principals).
-- Runbook: `docker compose up -d` → wait healthy → `.env` has MinIO vars (dev defaults work) →
+- Runbook: `docker compose -f docker-compose.yml up -d` (or `make up`) → wait healthy → `.env` has MinIO vars (dev defaults work) →
   `go run ./cmd/assets sync ../assets` → frontend loads `${MINIO_PUBLIC_URL}/<key>`. README sections
   (new "Assets (MinIO)" + config table rows + `.env.example` additions; task I-3) and Bruno (new
   requests only for the new HTTP endpoints; no API change for assets; task I-4).
@@ -1004,6 +1034,10 @@ APP_ENV), Bruno collection (new/updated requests for every row of the §4 route 
 descriptions of Buy/SetForSell/Mix/New Material/Export), `graphify update .` after code lands.
 
 ## 9. Implementation plan — small briefs (≤ 200–250 LOC each, disjoint files)
+
+Historical SE-3 SQLite-era task table (kept as design history; current paths are MySQL
+`adapter/mysql`, schema is SQL migration files, and no `*_test.go` files are kept in the repo per
+`AGENTS.md`).
 
 Parallel groups are marked. Every brief: no commits, no `go mod tidy` (except I-2), no edits
 outside listed files, tests in the same package, `go test ./<touched>/...` + `go vet` on touched
@@ -1055,9 +1089,20 @@ that existing behaviour.
 
 ## 10. Test plan
 
-All commands: `go test ./...`, `go test -race ./...`, `go test -race -count=5 ./internal/... ./pkg/...`,
-`go vet ./...`, SE-1 §7 boundary commands. Temp dirs only; deterministic timers via past/future
-`date_time` (no sleeps).
+Historical SE-3 test plan (SQLite-era; kept as design reference). The current repository keeps **no
+committed `*_test.go` files** per `AGENTS.md`: add temporary `*_test.go` files while working and
+delete them when finished. `go test ./...` / `make test-backend` currently finds no Go tests.
+Temporary DB tests require MySQL running (`docker compose -f docker-compose.yml up -d mysql` /
+`make up-minimal`) and use `utils/mysql/mysqltest.New(t)` for isolated `cf_test_*` databases
+(`TEST_DB_HOST`/`TEST_DB_PORT`/`TEST_DB_USER`/`TEST_DB_PASSWORD`, defaults
+`127.0.0.1`/`3306`/`root`/`root`); `go vet ./...` and the SE-1 §7 boundary commands still apply. The
+frontend Vitest suite is separate.
+
+Historical commands and assumptions below: `go test ./...`, `go test -race ./...`,
+`go test -race -count=5 ./internal/... ./pkg/...`, `go vet ./...`, SE-1 §7 boundary commands;
+temp dirs only; deterministic timers via past/future `date_time` (no sleeps). Coverage items below
+describe intended behavior; any temporary test added today should follow the MySQL/`mysqltest`
+setup rather than the SQLite-era fixtures.
 
 - **Migration/backfill (DB-1)**: fresh schema (10 tables + index SQL assertions incl. partial
   WHERE), baseline fixture migration (values of §6), idempotent second run, overfull legacy slot
@@ -1121,10 +1166,13 @@ All commands: `go test ./...`, `go test -race ./...`, `go test -race -count=5 ./
 ## 12. Risks, verification notes, open items for PO
 
 Risks / verification notes:
-- **R1 AutoMigrate on existing SQLite tables with new CHECK constraints** may rebuild
-  `materials`/`mixes`; DB-1 must prove data preservation and index SQL on a copy before release.
-- **R2 GORM CHECK tag syntax** for the multi-column slot pair invariant must be verified; fallback
-  explicit DDL in `migration.Run` (idempotent `CREATE ...` guarded by `sqlite_master` check).
+- **R1 (historical, resolved)** The original risk was `AutoMigrate` rebuilding existing SQLite
+  tables with new CHECK constraints. Current schema management uses explicit SQL migration files
+  (`0001_initial_schema.sql`, `0002_upgrade_legacy_schema.sql`) instead of `AutoMigrate`; legacy
+  upgrades are idempotent `information_schema`-guarded statements that preserve rows and indexes.
+- **R2 (historical, resolved)** The original risk was unverified GORM CHECK tag syntax for the
+  multi-column slot pair invariant (with a SQLite `sqlite_master` fallback). The CHECK constraints
+  are now explicit DDL in the SQL migration files.
 - **R3 Legacy `inventory` archive** is dead data after migration; kept for safety. If a future
   feature writes it, the two sources diverge — repo is deleted so nothing can.
 - **R4 `favorite` in market export** is requester-specific (not the seller's); clients showing
@@ -1132,7 +1180,7 @@ Risks / verification notes:
 - **R5 Mixed old/new clients**: an old frontend calling `POST /api/mixer` without `mixer_id` now
   gets 409 `no idle mixer` once its single mixer is busy; UI must render the new error.
 - **R6 MinIO healthcheck** (`mc ready local`) and non-root volume permissions are verified by
-  devops when running `docker compose up`; the design depends only on the pinned digest.
+  devops when running `docker compose -f docker-compose.yml up -d`; the design depends only on the pinned digest.
 - **R7 Legacy mixes in `GET /api/mixer`** have `mixer_id: null` — frontend must handle null when
   highlighting busy mixers.
 - **R8 Production config**: MinIO production validation in `LoadFrom` makes the vars mandatory

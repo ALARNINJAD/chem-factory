@@ -12,7 +12,7 @@ func UintToNullInt64(v uint) any {
 	return int64(v)
 }
 
-func SQLiteNullInt64ToUint(v sql.NullInt64) uint {
+func NullInt64ToUint(v sql.NullInt64) uint {
 	if !v.Valid {
 		return 0
 	}
@@ -26,7 +26,7 @@ func IntToNullInt64(v int) any {
 	return int64(v)
 }
 
-func SQLiteNullInt64ToInt(v sql.NullInt64) int {
+func NullInt64ToInt(v sql.NullInt64) int {
 	if !v.Valid {
 		return 0
 	}

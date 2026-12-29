@@ -23,7 +23,7 @@ import (
 	roboteventsBootstrap "chem-factory/internal/modules/robotevents/bootstrap"
 	userBootstrap "chem-factory/internal/modules/user/bootstrap"
 	"chem-factory/pkg/jwt"
-	"chem-factory/utils/sqlite"
+	"chem-factory/utils/mysql"
 )
 
 func main() {
@@ -41,7 +41,7 @@ func run() (err error) {
 		return err
 	}
 
-	db, err := sqlite.New(cfg.DBPath)
+	db, err := mysql.New(mysql.Config{Host: cfg.DBHost, Port: cfg.DBPort, User: cfg.DBUser, Password: cfg.DBPassword, Name: cfg.DBName})
 	if err != nil {
 		return err
 	}

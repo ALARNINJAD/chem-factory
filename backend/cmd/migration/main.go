@@ -1,4 +1,5 @@
-// Command migration applies the Chem-Factory SQLite schema from the
+// Command migration applies the Chem-Factory MySQL schema by running pending
+// embedded SQL migration files, then backfills legacy data, using the
 // environment configuration. It is additive and never deletes data.
 package main
 
@@ -9,7 +10,7 @@ import (
 
 	"chem-factory/internal/config"
 	"chem-factory/internal/migration"
-	"chem-factory/utils/sqlite"
+	"chem-factory/utils/mysql"
 )
 
 func main() {
@@ -24,7 +25,7 @@ func run() (err error) {
 		return fmt.Errorf("migration: load config: %w", err)
 	}
 
-	db, err := sqlite.New(cfg.DBPath)
+	db, err := mysql.New(mysql.Config{Host: cfg.DBHost, Port: cfg.DBPort, User: cfg.DBUser, Password: cfg.DBPassword, Name: cfg.DBName})
 	if err != nil {
 		return fmt.Errorf("migration: %w", err)
 	}

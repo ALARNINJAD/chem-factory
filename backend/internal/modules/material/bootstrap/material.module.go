@@ -4,9 +4,9 @@ import (
 	"log"
 
 	"chem-factory/internal/modules/material/adapter/http/handler"
-	materialRepository "chem-factory/internal/modules/material/adapter/sqlite"
+	materialRepository "chem-factory/internal/modules/material/adapter/mysql"
 	"chem-factory/internal/modules/material/core/usecase"
-	database "chem-factory/utils/sqlite"
+	database "chem-factory/utils/mysql"
 )
 
 type Module struct {

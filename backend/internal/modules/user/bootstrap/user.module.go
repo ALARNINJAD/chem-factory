@@ -2,9 +2,9 @@ package bootstrap
 
 import (
 	"chem-factory/internal/modules/user/adapter/http/handler"
-	"chem-factory/internal/modules/user/adapter/sqlite"
+	"chem-factory/internal/modules/user/adapter/mysql"
 	"chem-factory/internal/modules/user/core/usecase"
-	database "chem-factory/utils/sqlite"
+	database "chem-factory/utils/mysql"
 	"log"
 )
 
@@ -15,7 +15,7 @@ type Module struct {
 func NewModule(db *database.Database) Module {
 	log.Println("Creating user module")
 
-	userRepo := sqlite.NewUserRepo(db)
+	userRepo := mysql.NewUserRepo(db)
 
 	userUsecase := usecase.NewUserUsecase(userRepo)
 

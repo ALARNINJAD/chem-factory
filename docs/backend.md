@@ -16,7 +16,7 @@ Chem-Factory is a backend service that models a sandbox chemistry world. Players
 - **Name discoveries** with a recipe-based fair price range (`suggested_price` … `max_price`) and earn naming XP
 - **Receive robot events** when a player-owned market listing sells out — to another player or to the Workshop
 
-The service is built with [Gin](https://github.com/gin-gonic/gin), [GORM](https://gorm.io), and SQLite. A separate asset CLI uploads static game and landing assets to MinIO; the game server never talks to MinIO.
+The service is built with [Gin](https://github.com/gin-gonic/gin), [GORM](https://gorm.io), and MySQL (`gorm.io/driver/mysql`). A separate asset CLI uploads static game and landing assets to MinIO; the game server never talks to MinIO.
 
 ## Features
 
@@ -27,7 +27,7 @@ The service is built with [Gin](https://github.com/gin-gonic/gin), [GORM](https:
 - Shared market with atomic buy/sell, 10-unit listing caps, 10 → 20 market spaces, overflow-safe balances, and the **Workshop NPC buyer** (auto-buys player listings 20 s after the last listing upload)
 - Economy v2 XP: Workshop buyouts (seller + discoverer share), naming (`NamingXP`) and picking only — player-to-player trades grant no XP
 - Robot events for sellers whose player-owned listings are emptied by a purchase or bought by the Workshop (at-least-once delivery, idempotent ack)
-- Database migrations with additive backfill of legacy data and idempotent seeding (materials + admin shop listings); AutoMigrate adds the nullable `market.npc_buy_at` column
+- Ordered SQL-file schema migrations (embedded `backend/internal/migration/migrations/*.sql`, tracked in `schema_migrations`) with additive Go data backfill of legacy data and idempotent seeding (materials + admin shop listings); the SQL files include the nullable `market.npc_buy_at` column
 - MinIO asset tooling (repo-root `docker-compose.yml`, `cmd/assets`) with no game-server dependency
 - Modular architecture (domain, core, adapter, bootstrap per feature)
 - Validated configuration, exact-origin CORS, request body limit, graceful shutdown
@@ -37,10 +37,10 @@ The service is built with [Gin](https://github.com/gin-gonic/gin), [GORM](https:
 ### Prerequisites
 
 - **Go 1.25.3+** (matches the toolchain directive in `go.mod`)
-- No external database required (uses SQLite)
-- Docker (optional) only if you want to host static assets locally with MinIO — see [Assets (MinIO)](#assets-minio)
+- **MySQL 8** — required; there is no SQLite/local-file fallback. The repo-root `docker-compose.yml` provides it (`mysql:8.0.30` on `127.0.0.1:3306`, db/user/password `chem_factory`, root password `root`), together with Adminer (`http://127.0.0.1:8080`) and optional MinIO. You can also point `DB_*` at another reachable MySQL 8 server.
+- **Docker** with the Compose plugin — runs the dev MySQL database, Adminer, and MinIO from the monorepo root (`docker compose -f docker-compose.yml up -d` or `make up`); MinIO is optional for the API (see [Assets (MinIO)](#assets-minio)).
 
-Run all backend commands from `backend/` (this directory): `.env`, `DB_PATH`, and the seed data file are resolved relative to the working directory. The exception is MinIO's `docker compose` commands, which run from the monorepo root (one level up) where `docker-compose.yml` lives.
+Run all backend commands from `backend/` (this directory): `.env` and the seed data file are resolved relative to the working directory. Database connection settings come from the `DB_*` environment variables (see [Configuration](#configuration)). The Compose commands run from the monorepo root (one level up) where `docker-compose.yml` lives.
 
 ### Setup
 
@@ -55,9 +55,20 @@ cp .env.example .env
 openssl rand -hex 32
 ```
 
-The `SECRET_KEY` placeholder shipped in `.env.example` (`replace-with-openssl-rand-hex-32`) is rejected at startup by `config.Load()`, as are keys shorter than 32 characters or common placeholder values. Set `CORS_ALLOWED_ORIGINS` if your frontend runs on another origin (for example `http://localhost:5173`); leave it empty to deny all cross-origin browser requests.
+The `SECRET_KEY` placeholder shipped in `.env.example` (`replace-with-openssl-rand-hex-32`) is rejected at startup by `config.Load()`, as are keys shorter than 32 characters or common placeholder values. Set `CORS_ALLOWED_ORIGINS` if your frontend runs on another origin (for example `http://localhost:5173`); leave it empty to deny all cross-origin browser requests. The `DB_*` defaults in `.env.example` (`DB_HOST=127.0.0.1`, `DB_PORT=3306`, `DB_USER=chem_factory`, `DB_PASSWORD=chem_factory`, `DB_NAME=chem_factory`) match the Compose MySQL service.
 
-Every command below loads and validates the configuration, so `migrate` and `seed` also require a valid `SECRET_KEY`. The MinIO variables have working development defaults, so you do not need MinIO or Docker to run the game server.
+Start MySQL from the monorepo root before migrating, seeding, or running the server:
+
+```bash
+# whole dev stack: MySQL + Adminer + MinIO
+make up
+# or only MySQL (also `make up-minimal` for MySQL + MinIO)
+docker compose -f docker-compose.yml up -d mysql
+```
+
+Adminer is at `http://127.0.0.1:8080`: System **MySQL/MariaDB**, Server `mysql`, Username `chem_factory`, Password `chem_factory`, Database `chem_factory` (`root` / `root` also works). MinIO ports 9000/9001 can conflict with other local stacks; start only MySQL in that case.
+
+Every command below loads and validates the configuration, so `migrate` and `seed` also require a valid `SECRET_KEY` and a reachable MySQL server. The MinIO variables have working development defaults, so you do not need MinIO to run the game server. `make up-minimal` starts only MySQL and MinIO; `make up` also starts Adminer.
 
 ### Migrate the database
 
@@ -65,7 +76,20 @@ Every command below loads and validates the configuration, so `migrate` and `see
 go run main.go migrate
 ```
 
-Creates or updates the SQLite schema at `DB_PATH` (default `sqlite.db`) and backfills existing data. Additive and idempotent: it never drops tables/columns or deletes rows. On a legacy database it creates the gameplay tables (`inventory_slots`, `material_favorites`, `market_slots`, `mixers`, `robot_events`), adds material/mix columns, assigns built-in material types and default logos, provisions each existing user's game state (10 inventory slots, 10 market spaces, mixer slot 1), copies legacy `inventory` holdings into slots unchanged, and backfills legacy mix durations. The old `inventory` table is kept as a read-only archive and no longer drives the API. Economy v2 adds the nullable, indexed `market.npc_buy_at` column via AutoMigrate (no data loss): existing listings keep `NULL` and are never auto-bought until a player uploads units to them.
+Applies pending SQL migration files to the MySQL database configured by `DB_*` (`DB_NAME`, default `chem_factory` on `DB_HOST:DB_PORT` = `127.0.0.1:3306`), then runs the Go data backfill. `cmd/migration` loads config, opens `utils/mysql`, and calls `migration.Run(ctx, db)`; schema management is SQL files, not GORM tags.
+
+**SQL migrations.** Files live in `backend/internal/migration/migrations/` and are embedded into the binary with `//go:embed migrations/*.sql`. The schema source of truth is these files (GORM model tags no longer create the schema):
+
+- `0001_initial_schema.sql` — `CREATE TABLE IF NOT EXISTS` for the 10 application tables (`users`, `materials`, `inventory`, `market`, `mixes`, `inventory_slots`, `material_favorites`, `market_slots`, `mixers`, `robot_events`), matching the current schema (columns, defaults, indexes, unique keys, CHECK constraints).
+- `0002_upgrade_legacy_schema.sql` — idempotent guarded upgrades for the legacy five-table baseline (`users`, `materials`, `inventory`, `market`, `mixes`). Each statement is guarded by `information_schema` checks, so it no-ops on a fresh database and preserves legacy rows and indexes.
+
+**Runner** (`runner.go` + `sqlsplit.go`): creates the tracking table `schema_migrations` (`id`, unique `migration` filename, `applied_at`) if missing; loads applied filenames; applies pending files in filename order on one dedicated database connection; splits each file into statements on top-level `;` (semicolons inside strings/backticks and comments do not split). A file's filename is recorded in `schema_migrations` only after all of its statements succeed. Re-running is idempotent: applied files are skipped and only new files run. A failing statement stops the run and that file is not recorded, so it is retried on the next run. Running all statements of a file on one connection lets session variables and `PREPARE`/`EXECUTE` guards work across statements.
+
+**Backfill** (`backfill.go`, steps B1–B5) runs in one transaction after the SQL migrations. It assigns built-in material types and default logos, provisions each existing user's game state (10 inventory slots, 10 market spaces, mixer slot 1), copies legacy `inventory` holdings into slots unchanged, and backfills legacy mix durations (backfill inserts use MySQL `INSERT IGNORE`). The old `inventory` table is kept as a read-only archive and no longer drives the API. The nullable, indexed `market.npc_buy_at` column is part of the SQL files: existing listings keep `NULL` and are never auto-bought until a player uploads units to them.
+
+Additive and idempotent: no migration drops tables/columns or deletes rows. The database has the 10 application tables plus `schema_migrations`.
+
+**Adding a migration:** create the next numbered file, for example `backend/internal/migration/migrations/0003_<description>.sql`, with SQL statements terminated by `;`. The next `migrate` run (or `make migrate`) applies it and records its filename. Never edit a file that has already been applied; add a new numbered file instead.
 
 ### Seed the database
 
@@ -128,7 +152,11 @@ Environment variables are loaded from `.env` (optional; variables already set in
 | `PORT` | `8090` | No | Listen port; integer `1..65535`. |
 | `GIN_MODE` | `release` | No | Gin mode: `debug`, `test`, or `release`. |
 | `SECRET_KEY` | — | **Yes** | JWT HS256 signing secret. At least 32 characters, must not be a placeholder value, and is never logged. Generate with `openssl rand -hex 32`. |
-| `DB_PATH` | `sqlite.db` | No | SQLite database file path, relative to the working directory (`backend/` when running commands from this directory). |
+| `DB_HOST` | `127.0.0.1` | No | MySQL host; non-empty, no whitespace (`config: DB_HOST must not be empty or contain whitespace`). `127.0.0.1` reaches the Compose `mysql` service from the host. |
+| `DB_PORT` | `3306` | No | MySQL TCP port; base-10 integer `1..65535`. Invalid values fail with `config: DB_PORT must be an integer between 1 and 65535 (got %q)`. |
+| `DB_USER` | `chem_factory` | No | MySQL user; non-empty, no whitespace. |
+| `DB_PASSWORD` | `chem_factory` | No | MySQL password; local development default matches the Compose service. Never logged (redacted in `Config.String()`). |
+| `DB_NAME` | `chem_factory` | No | MySQL database name; non-empty, no whitespace. Must exist (the Compose `mysql` service creates `chem_factory` on first start). |
 | `CORS_ALLOWED_ORIGINS` | empty | No | Comma-separated list of exact origins allowed for cross-origin browser requests (e.g. `http://localhost:5173,https://app.example.com`). Empty denies all cross-origin requests. |
 | `SHUTDOWN_TIMEOUT` | `10s` | No | Graceful shutdown budget; positive Go duration. |
 | `APP_ENV` | `development` | No | `development` or `production`. In production the MinIO settings below are fail-closed for every binary. |
@@ -338,7 +366,7 @@ The gameplay backend changed these behaviors deliberately; clients and tests key
 7. **New routes:** `POST /api/inventory/shelves`, `POST /api/inventory/slots/:slot_index/upgrade`, `POST /api/market/expand`, `GET /api/mixers`, `POST /api/mixers/slots`, `POST /api/mixers/:id/upgrade`, `PUT`/`DELETE /api/materials/:id/favorite`, `GET /api/robot-events`, `PATCH /api/robot-events/:id/ack`.
 8. **Legacy data stays valid:** migrated legacy mixes keep `mixer_id: null`, occupy no mixer, and remain pickable — `GET /api/mixer` returns both legacy and new mixes. Overfull migrated slots (`amount > capacity`) and slots beyond 30 (only for users with more than 30 legacy rows) are grandfathered: usable/consumable, never truncated, and never grown beyond the normal limits. Legacy pending mixes do not block starting a new mix on an owned mixer. Legacy material prices are not re-validated. Legacy market listings (`npc_buy_at IS NULL`) are never auto-bought.
 9. **Economy v2 — P2P trades no longer grant XP:** `POST /api/market/buy` of a player listing no longer grants the seller `amount × (MixTime + Price)` XP or the discoverer `gain / 10` XP (tests, README and collection text describing seller/discoverer XP on Buy were updated). XP now comes only from Workshop buyouts, naming, and picking.
-10. **Economy v2 — Workshop auto-buyout after 20 s:** player listings not bought by a player within 20 s are auto-purchased by the Workshop at `material.Price` (full listing). Adding units resets the 20 s timer; player buys take priority. Sellers may see a listing sold out and a robot event with no second human buyer, and `sold_count` increments from the Workshop purchase. The `market` table gains an internal, non-exposed nullable `npc_buy_at` column via AutoMigrate (additive, no data loss).
+10. **Economy v2 — Workshop auto-buyout after 20 s:** player listings not bought by a player within 20 s are auto-purchased by the Workshop at `material.Price` (full listing). Adding units resets the 20 s timer; player buys take priority. Sellers may see a listing sold out and a robot event with no second human buyer, and `sold_count` increments from the Workshop purchase. The `market` table gains an internal, non-exposed nullable `npc_buy_at` column through the SQL migrations (`0001_initial_schema.sql` fresh schema; `0002_upgrade_legacy_schema.sql` legacy upgrade; additive, no data loss).
 11. **Economy v2 — new material price rules:** `price: 0` is now rejected for newly named materials, and so is any `price` above the recipe's `max_price`; the error stays 400 `invalid material price` (`material price is not valid`). The old `0..1,000,000` bound no longer applies.
 12. **Economy v2 — naming XP formula changed:** naming now grants `NamingXP = min(5000, mix_time × 5 + floor((priceA + priceB) / 2))` instead of `mix_time × price`. Pick XP remains `+material.MixTime`.
 13. **Economy v2 — additive response fields:** `material_price` on all material metadata, and `suggested_price` / `max_price` on unnamed mix responses (`is_new: true`) from `GET /api/mixer`, `POST /api/mixer`, and `POST /api/mixer/check`. Named mixes and naming responses omit `suggested_price` / `max_price`. No new routes.
@@ -350,23 +378,22 @@ Static game and landing assets live in MinIO. This is **optional** for running t
 ### Runbook
 
 ```bash
-# 1. Start MinIO from the monorepo root (Compose project "chem-factory", service "minio")
+# 1. Start the dev stack / MinIO from the monorepo root (Compose project "chem-factory", file docker-compose.yml)
 cd ..                     # chem-factory/ — where docker-compose.yml lives
-docker compose up -d
+docker compose -f docker-compose.yml up -d minio   # or `make up` / `make up-minimal` for the full stack
+docker compose -f docker-compose.yml ps
 
-# 2. Wait until the container reports healthy (image is pinned by digest)
-docker compose ps
-
-# 3. Upload generated assets from backend/ (idempotent; creates the bucket and applies the public-read policy)
+# 2. Upload generated assets from backend/ (idempotent; creates the bucket and applies the public-read policy)
 cd backend
 go run ./cmd/assets sync ../assets
 
-# 4. Optional: re-apply the bucket policy only
+# 3. Optional: re-apply the bucket policy only
 go run ./cmd/assets policy
 ```
 
-- **Endpoints:** MinIO S3 API at `http://localhost:9000`, web console at `http://localhost:9001`. Both ports are published on loopback only (`127.0.0.1`), not on external interfaces. Data is stored in the named volume `minio-data`; from the monorepo root, `docker compose down` stops the container and `docker compose down -v` also deletes the stored objects.
-- **Image:** the compose file pins the MinIO image by digest (`cgr.dev/chainguard/minio@sha256:16b824a0…5a16d322`) and sets an explicit project name `chem-factory`, so it does not collide with other Compose projects.
+- **Endpoints:** MinIO S3 API at `http://localhost:9000`, web console at `http://localhost:9001`. Both ports are published on loopback only (`127.0.0.1`), not on external interfaces. Data is stored in the named volume `minio_data`; from the monorepo root, `docker compose -f docker-compose.yml down` stops the containers and `docker compose -f docker-compose.yml down -v` (or `make clean`) also deletes the stored objects.
+- **Image:** the compose file pins the MinIO image by digest (`cgr.dev/chainguard/minio@sha256:16b824a0…5a16d322`) and sets an explicit project name `chem-factory`, so it does not collide with other Compose projects. The same `docker-compose.yml` also defines `mysql` (`mysql:8.0.30`, `127.0.0.1:3306`) and `adminer` (Adminer 4.8.1, `http://127.0.0.1:8080`, default server `mysql`); `make up` starts all three services.
+- **Adminer:** open `http://127.0.0.1:8080` and log in with System `MySQL/MariaDB`, Server `mysql`, Username `chem_factory`, Password `chem_factory`, Database `chem_factory` (`root` / `root` also works).
 - **Development credentials:** the compose service and the config defaults use `minioadmin` / `minioadmin` (user and password). The `.env.example` defaults for `APP_ENV=development` and `MINIO_*` work out of the box.
 - **Asset directory:** generated assets live in `assets/` at the monorepo root (`assets/game/...` and `assets/landing/...`), produced by the tools in `tools/`. Pass any directory to `sync` that contains them (for example `go run ./cmd/assets sync ../assets` from `backend/`). Object keys are the slash-separated paths relative to that directory, for example `game/materials/water.glb` or `landing/hero.png`. Dotfiles and dot-directories are skipped.
 - **Prefixes:** only files under `game/` and `landing/` are accepted. A file outside those two prefixes aborts the collection with `assets: file "<key>" is not under game/ or landing/` before anything is uploaded, keeping uploads aligned with the public policy.
@@ -374,25 +401,19 @@ go run ./cmd/assets policy
 - **Per-call timeout:** every MinIO call (bucket check/creation, policy application, object stat/upload) has a 15-second timeout. A slow or unreachable MinIO fails the command with a bounded error rather than hanging.
 - **Bucket policy (public read-only):** applied by every `sync` and by `policy`. It replaces any previous policy on the bucket and grants anonymous `s3:GetObject` only for `<bucket>/game/*` and `<bucket>/landing/*`. There is no anonymous list (`s3:ListBucket`), put, or delete. **Caveat:** anything under `game/` or `landing/` is publicly readable by anyone who knows the URL — never put secrets or private assets there; use a private bucket/credentials for those. Writes still require the access/secret key, and the policy is derived from `MINIO_BUCKET`, so changing the bucket requires re-running `sync` or `policy`.
 - **Frontend:** point the frontend at the public bucket URL, e.g. `VITE_ASSET_BASE_URL=http://localhost:9000/chem-factory` (matching `MINIO_PUBLIC_URL`), and load objects as `${VITE_ASSET_BASE_URL}/<key>` (for example `http://localhost:9000/chem-factory/game/materials/water.glb`). `MINIO_PUBLIC_URL` is normalized without a trailing slash.
-- **CORS:** browser requests from the frontend origin to MinIO need MinIO-side CORS. Set `MINIO_API_CORS_ALLOW_ORIGIN` (default `http://localhost:5173,http://127.0.0.1:5173`) in your environment (or the root `.env` read by Compose from the monorepo root) before `docker compose up -d`; Compose passes it to the MinIO service. It is read only by the root `docker-compose.yml`, not by the Go config, and is separate from the API server's `CORS_ALLOWED_ORIGINS`.
+- **CORS:** browser requests from the frontend origin to MinIO need MinIO-side CORS. Set `MINIO_API_CORS_ALLOW_ORIGIN` (default `http://localhost:5173,http://127.0.0.1:5173`) in your environment (or the root `.env` read by Compose from the monorepo root) before `docker compose -f docker-compose.yml up -d`; Compose passes it to the MinIO service. It is read only by the root `docker-compose.yml`, not by the Go config, and is separate from the API server's `CORS_ALLOWED_ORIGINS`.
 - **Production credentials guard:** with `APP_ENV=production`, every binary's config load rejects `minioadmin`/empty credentials and requires explicit `MINIO_ENDPOINT`, `MINIO_PUBLIC_URL`, `MINIO_ACCESS_KEY`, and `MINIO_SECRET_KEY`. Set strong values in the deployment environment; never commit them.
 
-### Optional integration test
+### Tests
 
-With the Compose MinIO running and the bucket reachable:
-
-```bash
-MINIO_INTEGRATION=1 go test ./internal/assets
-```
-
-The test syncs twice (second run all skipped), checks anonymous GET works, and checks anonymous list/write are denied. It uses `MINIO_ENDPOINT`, `MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY`, and `MINIO_BUCKET` (defaulting to the development values) and is skipped unless `MINIO_INTEGRATION=1`.
+No Go `*_test.go` files are committed in this repository (see the **Tests** bullet under [Development](#development) below): add them temporarily while working and delete them when finished. A temporary MinIO integration test can use the Compose MinIO, `MINIO_ENDPOINT`, `MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY`, and `MINIO_BUCKET` (development values in `.env.example`) and should sync twice, check anonymous GET works, and check anonymous list/write are denied.
 
 ## Project structure
 
 ```
 main.go                 CLI runner: serve | migrate | seed
 cmd/
-  server/               HTTP server entrypoint (config, SQLite, JWT manager, timeouts, graceful shutdown, Workshop NPC buyer worker ticking every 1 s)
+  server/               HTTP server entrypoint (config, MySQL connection pool, JWT manager, timeouts, graceful shutdown, Workshop NPC buyer worker ticking every 1 s)
   migration/            Schema migration + backfill entrypoint
   seed/                 Seeds default materials (types + logos) and admin shop listings
   assets/               Asset uploader CLI: sync <dir> [--force] | policy
@@ -402,8 +423,14 @@ internal/
   gateway/http/         Server assembly, route table, middleware chain
     middleware/         Bearer auth, CORS allowlist, 1 MiB body limit
     respond/            Error envelope and status mapping (only package that maps statuses)
-  migration/            GORM AutoMigrate over module adapter models
+  migration/            Ordered SQL-file schema runner + legacy data backfill
+    runner.go           Embedded SQL runner: schema_migrations tracking, filename order, single connection
+    sqlsplit.go         Multi-statement SQL splitter (respects quotes/backticks/comments)
+    migrate.go          exported Run(ctx, db): SQL migrations then backfill
     backfill.go         Idempotent backfill of legacy data (types, logos, slots, mixer durations)
+    migrations/
+      0001_initial_schema.sql         Fresh schema: CREATE TABLE IF NOT EXISTS for 10 app tables
+      0002_upgrade_legacy_schema.sql  Idempotent information_schema-guarded legacy upgrades
   modules/
     auth/               Registration, login, token issuing
     user/               User profile + transactional user provisioning
@@ -412,13 +439,13 @@ internal/
     mixer/              Mix, check, list, pick, new material
     mixers/             Mixer slots, tiers, purchase, upgrade, active-mix state
     robotevents/        Sell-out robot events: list, ack
-    material/           Material domain, SQLite repo, favorites, HTTP/core layers
+    material/           Material domain, MySQL repo, favorites, HTTP/core layers
     <module>/domain/    Domain models and rules
     <module>/core/dto/  Request/response DTOs and JSON tags
     <module>/core/port/ Repository/service interfaces
     <module>/core/usecase/ Business logic and validation
     <module>/adapter/http/handler/ Gin handlers (bind + delegate)
-    <module>/adapter/sqlite/ GORM repositories
+    <module>/adapter/mysql/  GORM MySQL repositories
     <module>/bootstrap/ Module wiring
 pkg/
   apperr/               HTTP-free application error kinds
@@ -431,10 +458,11 @@ pkg/
   lang/                 Single table of error names and messages
   material/             default_materials.json seed data
 utils/
-  sqlite/               SQLite connection, WAL/pragmas, transactions
+  mysql/                MySQL connection/pool, transactions (WithTx), `mysql:` errors
+  mysql/mysqltest/      Test helper: creates/drops isolated cf_test_* databases
 ```
 
-Monorepo neighbours: `../docker-compose.yml` (MinIO service, project `chem-factory`), `../bruno/` (Bruno OpenCollection), `../assets/` (generated `game/` and `landing/` assets uploaded by `cmd/assets`), `design/` (architecture and behavior design documents: 01, 02, 03-gameplay-backend, 04-economy-v2), `../frontend/` (React app), and `../tools/` (asset generation tools).
+Monorepo neighbours: `../docker-compose.yml` (dev stack: `mysql`, `adminer`, `minio`; project `chem-factory`), `../bruno/` (Bruno OpenCollection), `../assets/` (generated `game/` and `landing/` assets uploaded by `cmd/assets`), `design/` (architecture and behavior design documents: 01, 02, 03-gameplay-backend, 04-economy-v2), `../frontend/` (React app), and `../tools/` (asset generation tools).
 
 ## Development
 
@@ -444,15 +472,15 @@ Monorepo neighbours: `../docker-compose.yml` (MinIO service, project `chem-facto
   air
   ```
 
-  Air builds `./cmd/server` and runs `./tmp/main` from `backend/` (see [.air.toml](../backend/.air.toml)); `.env` and `DB_PATH` are resolved from that directory.
+  Air builds `./cmd/server` and runs `./tmp/main` from `backend/` (see [.air.toml](../backend/.air.toml)); `.env` (including `DB_*`) is resolved from that directory.
 
-- **Commands**: `go run main.go {serve|migrate|seed}` or directly `go run ./cmd/{server|migration|seed}`; assets use `go run ./cmd/assets sync <dir> [--force]` / `policy`. `migrate` is additive and idempotent (including backfill); `seed` is idempotent.
+- **Commands**: `go run main.go {serve|migrate|seed}` or directly `go run ./cmd/{server|migration|seed}`; assets use `go run ./cmd/assets sync <dir> [--force]` / `policy`. `migrate` applies pending SQL files in `internal/migration/migrations/` in filename order (tracked in `schema_migrations`), then backfills legacy data; additive and idempotent. `seed` is idempotent.
 
 - **API collection**: [bruno/](../bruno/) is a Bruno OpenCollection. Open it in Bruno to exercise every endpoint; protected requests send `Authorization: Bearer {{access_token}}`. Keep it updated when the HTTP API changes.
 
 - **Design docs**: [design/01-foundation.md](design/01-foundation.md), [design/02-behavior-data.md](design/02-behavior-data.md), [design/03-gameplay-backend.md](design/03-gameplay-backend.md), and [design/04-economy-v2.md](design/04-economy-v2.md) describe the architecture, error contract, and endpoint behavior (03 covers slots, market spaces, mixers, robot events, MinIO, and legacy migration; 04 is the binding Economy v2 spec — Workshop NPC buyer, fair price bounds, naming XP, XP rules, and response fields — and supersedes economy/XP/sell-out parts of 03). Note: 03's §4.3 (Buy), §4.4 (MixResponse), §4.6 (robot events) and §5.3 (Buy tx) still describe pre-v2 behavior (XP on Buy, no Workshop buyer, old metadata/price rules), and `02-behavior-data.md` has the old `price 0..1,000,000` / `mix_time*price` naming rules; where 03/02 and 04 differ, 04 wins.
 
-- **Tests**: `go test ./...`; optional MinIO integration test with `MINIO_INTEGRATION=1 go test ./internal/assets` (see [Assets (MinIO)](#assets-minio)).
+- **Tests**: the repository keeps **no committed Go `*_test.go` files** (`AGENTS.md` rule): add temporary `*_test.go` files while working and delete them when finished. `go test ./...` / `make test-backend` therefore currently finds no Go tests. Temporary DB tests require a running MySQL server: start it with `docker compose -f docker-compose.yml up -d mysql` (or `make up-minimal` / `make up`). The helper `backend/utils/mysql/mysqltest` (non-test file, kept in the repo) connects as an admin, creates an isolated `cf_test_*` database per call, and drops it on cleanup; if MySQL is unreachable it fails the test (no skip). Admin connection env vars: `TEST_DB_HOST` (default `127.0.0.1`), `TEST_DB_PORT` (default `3306`), `TEST_DB_USER` (default `root`), `TEST_DB_PASSWORD` (default `root`). Frontend tests (Vitest, `make test-frontend`) are unaffected by this rule.
 
 ## License
 

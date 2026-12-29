@@ -5,12 +5,12 @@ package bootstrap
 import (
 	"log"
 
-	mixerSQLite "chem-factory/internal/modules/mixer/adapter/sqlite"
+	mixerMySQL "chem-factory/internal/modules/mixer/adapter/mysql"
 	"chem-factory/internal/modules/mixers/adapter/http/handler"
-	mixersSQLite "chem-factory/internal/modules/mixers/adapter/sqlite"
+	mixersMySQL "chem-factory/internal/modules/mixers/adapter/mysql"
 	"chem-factory/internal/modules/mixers/core/usecase"
-	userSQLite "chem-factory/internal/modules/user/adapter/sqlite"
-	database "chem-factory/utils/sqlite"
+	userMySQL "chem-factory/internal/modules/user/adapter/mysql"
+	database "chem-factory/utils/mysql"
 )
 
 // Module bundles the HTTP handlers exposed by the mixers module.
@@ -25,9 +25,9 @@ type Module struct {
 func NewModule(db *database.Database) Module {
 	log.Println("Creating mixers module")
 
-	mixersRepo := mixersSQLite.NewMixersRepo(db)
-	mixerRepo := mixerSQLite.NewMixerRepo(db)
-	userRepo := userSQLite.NewUserRepo(db)
+	mixersRepo := mixersMySQL.NewMixersRepo(db)
+	mixerRepo := mixerMySQL.NewMixerRepo(db)
+	userRepo := userMySQL.NewUserRepo(db)
 
 	mixersUsecase := usecase.NewMixersUsecase(mixersRepo, mixerRepo, userRepo, db)
 	mixerHandler := handler.NewMixerHandler(mixersUsecase)

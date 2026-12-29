@@ -133,8 +133,10 @@ partial player buy first → Workshop buys the remainder with XP on remaining un
 first → player `Buy` gets 404 `market not found`. Admin and NULL-due rows are never selected.
 
 ## 5. Migration and breaking changes
-- **Migration**: GORM `AutoMigrate` on the `market` model adds nullable `npc_buy_at` (indexed).
-  Additive only — no data loss. Existing rows keep `NULL` and are never auto-settled.
+- **Migration**: SQL migration files add the nullable, indexed `npc_buy_at` column:
+  `0001_initial_schema.sql` for fresh schemas and `0002_upgrade_legacy_schema.sql` for legacy
+  upgrades (tracked in `schema_migrations`). Additive only — no data loss. Existing rows keep
+  `NULL` and are never auto-settled.
 - **Breaking / behavior changes**:
   - P2P `Buy` no longer grants seller or discoverer XP (previously `amount × (MixTime + Price)`
     and `/10`). Tests/README/collection text claiming XP on `Buy` was updated.

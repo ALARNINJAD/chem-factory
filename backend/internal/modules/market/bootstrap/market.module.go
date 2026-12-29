@@ -3,15 +3,15 @@ package bootstrap
 import (
 	"log"
 
-	inventoryRepository "chem-factory/internal/modules/inventory/adapter/sqlite"
+	inventoryRepository "chem-factory/internal/modules/inventory/adapter/mysql"
 	"chem-factory/internal/modules/market/adapter/http/handler"
-	marketRepository "chem-factory/internal/modules/market/adapter/sqlite"
+	marketRepository "chem-factory/internal/modules/market/adapter/mysql"
 	"chem-factory/internal/modules/market/core/port"
 	"chem-factory/internal/modules/market/core/usecase"
-	materialRepository "chem-factory/internal/modules/material/adapter/sqlite"
-	robotEventRepository "chem-factory/internal/modules/robotevents/adapter/sqlite"
-	userRepository "chem-factory/internal/modules/user/adapter/sqlite"
-	database "chem-factory/utils/sqlite"
+	materialRepository "chem-factory/internal/modules/material/adapter/mysql"
+	robotEventRepository "chem-factory/internal/modules/robotevents/adapter/mysql"
+	userRepository "chem-factory/internal/modules/user/adapter/mysql"
+	database "chem-factory/utils/mysql"
 )
 
 type Module struct {

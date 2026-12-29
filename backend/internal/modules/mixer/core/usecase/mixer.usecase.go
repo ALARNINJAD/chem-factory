@@ -76,10 +76,12 @@ func (service *mixerUsecase) Mixes(ctx context.Context, userID uint) (dto.MixesR
 	return response, nil
 }
 
-// validMixIngredientID reports whether id is a positive SQLite INTEGER
-// ingredient id. SQLite integers are signed 64-bit, so values above
-// math.MaxInt64 are rejected before they can reach a CHECK constraint or
-// query parameter and fail as a 500.
+// validMixIngredientID reports whether id is a positive ingredient id within
+// a signed 64-bit range. GORM maps uint to BIGINT UNSIGNED, so the mixer
+// columns themselves are wider; this bound keeps ids inside math.MaxInt64 so
+// they stay representable as signed 64-bit values wherever they are compared
+// or bound, including the first_ingredient_id <= second_ingredient_id CHECK
+// constraint.
 func validMixIngredientID(id uint) bool {
 	return id != 0 && uint64(id) <= math.MaxInt64
 }

@@ -4,7 +4,7 @@
 *.env
 !.env.example
 
-# SQLite databases (backend DB_PATH default: sqlite.db)
+# Local database artifacts (legacy SQLite files such as backend/sqlite.db)
 *.db
 *.db-wal
 *.db-shm

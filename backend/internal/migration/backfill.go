@@ -10,7 +10,7 @@ import (
 	materialdomain "chem-factory/internal/modules/material/domain"
 	"chem-factory/pkg/apperr"
 	"chem-factory/pkg/gameconfig"
-	dbsqlite "chem-factory/utils/sqlite"
+	dbmysql "chem-factory/utils/mysql"
 	"gorm.io/gorm"
 )
 
@@ -18,7 +18,7 @@ import (
 // transaction (all-or-nothing). Every step is guarded so a second run changes
 // nothing. No step deletes or truncates rows, sets mixes.mixer_id, or writes
 // to the legacy `inventory` archive.
-func backfill(ctx context.Context, db *dbsqlite.Database) error {
+func backfill(ctx context.Context, db *dbmysql.Database) error {
 	now := time.Now()
 	err := db.WithTx(ctx, func(txCtx context.Context) error {
 		tx := db.Extract(txCtx)
@@ -94,9 +94,9 @@ func backfillMaterialLogos(tx *gorm.DB) error {
 }
 
 // B3: every user gets a market_slots row (total 10) and mixer slot 1 at tier
-// 0. ON CONFLICT DO NOTHING leaves existing rows (for example an expanded
-// market or an upgraded/extra mixer) untouched. It returns the user ids
-// ordered by id for B4.
+// 0. INSERT IGNORE leaves existing rows (for example an expanded market or
+// an upgraded/extra mixer) untouched. It returns the user ids ordered by id
+// for B4.
 func backfillUserGameState(tx *gorm.DB, now time.Time) ([]uint, error) {
 	var userIDs []uint
 	if err := tx.Table("users").Order("id ASC").Pluck("id", &userIDs).Error; err != nil {
@@ -104,13 +104,13 @@ func backfillUserGameState(tx *gorm.DB, now time.Time) ([]uint, error) {
 	}
 	for _, userID := range userIDs {
 		if err := tx.Exec(
-			"INSERT INTO market_slots (user_id, total) VALUES (?, ?) ON CONFLICT(user_id) DO NOTHING",
+			"INSERT IGNORE INTO market_slots (user_id, total) VALUES (?, ?)",
 			userID, gameconfig.MarketBaseSlots,
 		).Error; err != nil {
 			return nil, fmt.Errorf("user %d market_slots: %w", userID, err)
 		}
 		if err := tx.Exec(
-			"INSERT INTO mixers (user_id, slot_index, tier, created_at) VALUES (?, 1, 0, ?) ON CONFLICT(user_id, slot_index) DO NOTHING",
+			"INSERT IGNORE INTO mixers (user_id, slot_index, tier, created_at) VALUES (?, 1, 0, ?)",
 			userID, now,
 		).Error; err != nil {
 			return nil, fmt.Errorf("user %d mixer slot 1: %w", userID, err)
@@ -120,7 +120,7 @@ func backfillUserGameState(tx *gorm.DB, now time.Time) ([]uint, error) {
 }
 
 // legacyHolding is one row of the legacy `inventory` archive. DateTime is read
-// as raw TEXT so the value is written back byte-for-byte unchanged.
+// as a string so the value is written back unchanged.
 type legacyHolding struct {
 	MaterialID uint
 	Amount     int
@@ -146,7 +146,7 @@ func backfillLegacyInventory(tx *gorm.DB, userIDs []uint, now time.Time) error {
 
 		var rows []legacyHolding
 		if err := tx.Raw(
-			"SELECT material_id, amount, CAST(date_time AS TEXT) AS date_time FROM inventory WHERE user_id = ? ORDER BY material_id ASC",
+			"SELECT material_id, amount, CAST(date_time AS CHAR) AS date_time FROM inventory WHERE user_id = ? ORDER BY material_id ASC",
 			userID,
 		).Scan(&rows).Error; err != nil {
 			return fmt.Errorf("user %d legacy inventory: %w", userID, err)

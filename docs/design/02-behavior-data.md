@@ -1,12 +1,14 @@
 # 02 — Behavior & Data Design (Stage 3/4, SE-2)
 
+> **Current implementation note:** the backend now runs on MySQL (`utils/mysql`, `<module>/adapter/mysql`, `DB_HOST`/`DB_PORT`/`DB_USER`/`DB_PASSWORD`/`DB_NAME`, `gorm.io/driver/mysql`). Repository paths and §4 below are updated for MySQL; the original SQLite DSN/pragma notes and the historical task table (SE-2 §6) are kept as design history.
+
 Status: design for developers + database specialist. Companion to `01-foundation.md` (binding; this
 doc obeys it and lists its amendments in §6). Owns the per-endpoint matrix, validation order,
-atomic state transitions, repository contracts, SQLite configuration/constraints, test plan and the
+atomic state transitions, repository contracts, database (MySQL) configuration/constraints, test plan and the
 Stage 3/4 task breakdown. Data-engine claims marked **[verified]** were reproduced against the
-installed libraries (`gorm.io/gorm v1.31.2`, `gorm.io/driver/sqlite v1.6.0`, `mattn/go-sqlite3
+original design-time libraries (`gorm.io/gorm v1.31.2`, `gorm.io/driver/sqlite v1.6.0`, `mattn/go-sqlite3
 v1.14.42`, `golang.org/x/crypto v0.50.0`) in a throwaway temp module; nothing in the repo or the
-local `sqlite.db` was modified.
+local `sqlite.db` was modified. Those SQLite-specific measurements are historical; current storage is MySQL.
 
 Conventions: error envelope `{ "error": <Name>, "message": <Message> }` written only by
 `respond.Error` / `respond.BindError` (`01-foundation.md` §2). `apperr.Kind` → status: 400/401/403/
@@ -182,7 +184,7 @@ All repository methods use `r.db.Extract(ctx)` (tx-aware) and map: `gorm.ErrReco
 else → `apperr.Internal(err)`. No repo method returns raw GORM errors. No usecase discards an error
 (`_ = err` is forbidden).
 
-### 3.1 Inventory repository (`internal/modules/inventory/adapter/sqlite/inventory.repository.go`)
+### 3.1 Inventory repository (`internal/modules/inventory/adapter/mysql/inventory.repository.go`)
 Model tags: `UserID uint` `gorm:"not null;index;uniqueIndex:idx_inventory_user_material,priority:1"`,
 `MaterialID uint` `gorm:"not null;index;uniqueIndex:idx_inventory_user_material,priority:2"`;
 `Amount int` `gorm:"not null;check:amount >= 1"` and `DateTime` unchanged.
@@ -208,7 +210,7 @@ DoUpdates: clause.Assignments(map[string]any{"amount": gorm.Expr("inventory.amou
 Remove `Add`, `IncreaseByID`, `ReduceByID`, `DeleteByID`, `FindByID`, `FindIDByUserIDmatID` (unused
 and unsafe); keep `FindByUserID` (Export) and `FindByUserIDmatID` (read helper; still maps NotFound).
 
-### 3.2 Mixer repository (`…/mixer/adapter/sqlite/mixer.repository.go`)
+### 3.2 Mixer repository (`…/mixer/adapter/mysql/mixer.repository.go`)
 ```go
 // DeleteByIDOwned deletes only an owned mix; 0 rows -> apperr.NotFound(lang.ErrorMixNotFound, lang.MessageMixNotFound).
 func (r *MixerRepo) DeleteByIDOwned(ctx context.Context, id, userID uint) error
@@ -241,7 +243,7 @@ first authoritative write (delete-owned) plus immutable mix data.
    `first <= second` CHECK; `amount` 1..10 satisfies `chk_mixes_amount`).
 4. Commit. Any error → rollback (no partial consumption, no orphan mix).
 
-### 3.4 Market repository (`…/market/adapter/sqlite/market.repository.go`)
+### 3.4 Market repository (`…/market/adapter/mysql/market.repository.go`)
 Model tags: `UserID *uint` `gorm:"index;uniqueIndex:idx_market_user_material,priority:1,where:user_id
 IS NOT NULL"`, `MaterialID uint` `gorm:"not null;index;uniqueIndex:idx_market_user_material,priority:2,where:user_id
 IS NOT NULL"`; `Amount` CHECK `amount >= 1` unchanged.
@@ -259,13 +261,20 @@ take; 3) else → `apperr.Conflict(lang.ErrorInsufficientItems, lang.MessageInsu
 pre-read; 409 (not 404) is chosen because the request conflicts with current listing state, needs no
 extra read, and gives every race loser the same deterministic error the pre-check uses. Partial takes
 never write 0 (CHECK `amount >= 1` would abort); exact takes delete.
-`AddOrIncrease` (**[verified]**): `clause.OnConflict{Columns: [user_id, material_id], TargetWhere:
+Historical SQLite note (SE-2 design, superseded): `AddOrIncrease` (**[verified]** on SQLite) used
+`clause.OnConflict{Columns: [user_id, material_id], TargetWhere:
 clause.Where{Exprs: []clause.Expression{clause.Expr{SQL: "user_id IS NOT NULL"}}}, DoUpdates:
 clause.Assignments(map[string]any{"amount": gorm.Expr("market.amount + excluded.amount")})}` →
 `INSERT … ON CONFLICT (user_id, material_id) WHERE user_id IS NOT NULL DO UPDATE SET amount =
-market.amount + excluded.amount RETURNING id`. `TargetWhere` is **mandatory**: without it SQLite
-fails with `ON CONFLICT clause does not match any PRIMARY KEY or UNIQUE constraint` **[verified]**.
-Admin rows (`user_id NULL`) never match the partial index and can coexist for the same material.
+market.amount + excluded.amount RETURNING id`. `TargetWhere` was mandatory there: without it SQLite
+failed with `ON CONFLICT clause does not match any PRIMARY KEY or UNIQUE constraint` **[verified]**.
+
+Current MySQL contract: the MySQL repository has **no `TargetWhere`** (MySQL has no partial-index
+`ON CONFLICT` clause). `MarketRepo.AddOrIncreaseCapped` (design 03 §4.3/§5.3) runs inside a
+transaction, locks the user's market rows with `SELECT … FOR UPDATE`, accumulates into the existing
+`(user_id, material_id)` listing while the cap allows (`amount + ? <= maxListed`, resetting
+`npc_buy_at`), and otherwise rejects on cap/slot limits or inserts a new player row. Admin rows
+(`user_id NULL`) are excluded by the `user_id > 0` predicates and can coexist for the same material.
 Keep `Export`, `FindByID`, `Add` (plain insert, used by seed for admin rows),
 `CheckAdminMarketExists`; remove `ReduceAmountByID`, `IncreaseAmountByID`, `DeleteByID`,
 `FindIDByUserIDMatID`, `FindUserIDByID`, `FindMatIDByID`.
@@ -367,9 +376,13 @@ no 5xx (§4.4).
   `User.New(username, passwordHash)` calls `ValidateUsername`, empty hash → Internal, sets 500/0/1,
   `GetXP` unchanged formula, negative → `apperr.Internal` (no `net/http`).
 
-## 4. SQLite configuration, constraints, migration
+## 4. Database configuration, constraints, migration
 
-### 4.1 `utils/sqlite` (final; supersedes SE-1 W1(a))
+### 4.1 `utils/mysql` (current) — original SQLite design below kept as history
+
+Current implementation: `utils/mysql` opens MySQL with `gorm.io/driver/mysql` from `Config{Host, Port, User, Password, Name}` (fed by `DB_HOST`/`DB_PORT`/`DB_USER`/`DB_PASSWORD`/`DB_NAME`, defaults `127.0.0.1`/`3306`/`chem_factory`/`chem_factory`/`chem_factory`) using a bounded connection pool (`MaxOpenConns(25)`, `MaxIdleConns(5)`) and `WithTx`; errors are wrapped as `mysql: …`. Tests use `utils/mysql/mysqltest.New(t)`, which creates and drops isolated `cf_test_*` databases. The SQLite pragma/DSN design that follows describes the original SE-2 implementation:
+
+`utils/sqlite` (historical SE-2 design; supersedes SE-1 W1(a))
 ```go
 func New(path string) (*Database, error)
 func (d *Database) DB() *gorm.DB
@@ -404,33 +417,73 @@ With this pool, a tx that holds the single connection must only use `Extract(ctx
 `db.DB()` or opening a second connection inside a tx deadlocks. `gorm.Transaction` returns the
 callback's error unchanged (so `apperr` survives rollback) **[verified in gorm source]**.
 
-### 4.2 GORM tags vs explicit DDL — partial unique indexes
-Use GORM index tags on the adapter models (single source of truth); `AutoMigrate` creates them on
-both fresh and existing databases (**[verified]** generated SQL on a fresh DB):
+### 4.2 Partial/unique indexes — current SQL schema (historical GORM-tag note below)
+
+Current implementation: the schema source of truth is the ordered SQL migration files in
+`backend/internal/migration/migrations/` (`0001_initial_schema.sql` fresh schema,
+`0002_upgrade_legacy_schema.sql` legacy upgrades), tracked in `schema_migrations`. Indexes, unique
+keys and CHECK constraints are explicit DDL in those files; GORM model tags no longer create or
+update the schema (there is no `AutoMigrate`). The three unique indexes are:
+- `idx_inventory_user_material` unique on `inventory(user_id, material_id)`.
+- `idx_market_user_material` unique on `market(user_id, material_id)` for player listings. MySQL
+  unique indexes allow multiple `NULL`s, so admin rows (`user_id NULL`) coexist for the same material.
+- `idx_materials_ingredients` unique on `materials(first_ingredient_id, second_ingredient_id)`.
+  Raw materials have NULL ingredients and are excluded by MySQL's multiple-NULL rule.
+
+The recipe-index rationale still holds: `FindByIngrID(first, second)` assumes one material per recipe
+globally, naming an already-named mix is a conflict (O8), and without the index two concurrent
+namings could create two materials for the same recipe. Seed compatibility: `default_materials.json`
+has 9 materials, 4 recipes (`dirt`+`weed_seed`, `planted_weed`+`water`, `weed`+`warm_air`,
+`dried_weed`+`paper`), all distinct, and `cmd/seed` sorts ingredient IDs before insert → passes.
+Existing checks/unique constraints on users/materials/inventory/market/mixes stay.
+
+Historical SE-2 design note (SQLite era, superseded): the original plan used GORM index tags on
+adapter models (called the single source of truth) with `AutoMigrate` creating indexes on fresh and
+existing databases (**[verified]** generated SQL on a fresh DB):
 - `CREATE UNIQUE INDEX idx_inventory_user_material ON inventory(user_id, material_id)`.
 - `CREATE UNIQUE INDEX idx_market_user_material ON market(user_id, material_id) WHERE user_id IS NOT NULL`.
 - `CREATE UNIQUE INDEX idx_materials_ingredients ON materials(first_ingredient_id,
   second_ingredient_id) WHERE first_ingredient_id IS NOT NULL AND second_ingredient_id IS NOT NULL`.
-
-Adopt the materials partial unique recipe index: `FindByIngrID(first, second)` already assumes one
-material per recipe globally, naming an already-named mix is a conflict (O8), and without the index
-two concurrent namings would create two materials for the same recipe. Raw materials (NULL
-ingredients) are excluded by the partial predicate. Seed compatibility: `default_materials.json` has
-9 materials, 4 recipes (`dirt`+`weed_seed`, `planted_weed`+`water`, `weed`+`warm_air`,
-`dried_weed`+`paper`), all distinct, and `cmd/seed` sorts ingredient IDs before insert → passes.
-No explicit `CREATE UNIQUE INDEX` DDL in `cmd/migration` (tags + AutoMigrate); a migration test
-asserts the three index names and their `WHERE` clauses in `sqlite_master`, plus seed inserts on a
-fresh DB. Existing checks/unique constraints on users/materials/inventory/market/mixes stay.
+No explicit `CREATE UNIQUE INDEX` DDL existed in `cmd/migration` then; a migration test asserted the
+three index names and their `WHERE` clauses in `sqlite_master`. On MySQL the same rules are enforced
+by the SQL migration files above (no `AutoMigrate`, no `sqlite_master`).
 
 ### 4.3 Migration runner, seed, and pre-check report
-Add `internal/migration/migrate.go`:
+
+Current implementation (`internal/migration`): `migration.Run(ctx, db)` is the exported entrypoint.
+It first runs the embedded SQL migrations (`runner.go` + `sqlsplit.go`) from
+`backend/internal/migration/migrations/*.sql` in filename order on one dedicated database
+connection. The runner creates the tracking table `schema_migrations` (`id`, unique `migration`,
+`applied_at`), splits multi-statement files on top-level `;` (respecting quotes/backticks/comments),
+and records a filename only after all of its statements succeed. Applied files are skipped on
+re-run; a failing file stops the run and is not recorded. It then runs the Go backfill (B1–B5 in
+`03` §6) in one transaction. `0001_initial_schema.sql` creates the 10 application tables with
+`CREATE TABLE IF NOT EXISTS`; `0002_upgrade_legacy_schema.sql` idempotently upgrades the legacy
+five-table baseline with `information_schema`-guarded statements. The database has the 10
+application tables plus `schema_migrations`.
+
 ```go
-func Run(ctx context.Context, db *sqlite.Database) error // db.DB().WithContext(ctx).AutoMigrate(&usersqlite.User{}, &materialsqlite.Material{}, &inventorysqlite.Inventory{}, &marketsqlite.Market{}, &mixersqlite.Mix{})
+func Run(ctx context.Context, db *mysql.Database) error // pending SQL migration files, then Go backfill
 ```
-`cmd/migration`: `config.Load()` → `sqlite.New(cfg.DBPath)` → `migration.Run(ctx, db)` → `Close()`;
-errors returned to `main` → `log.Fatal` (no `panic`). `cmd/seed`: `config.Load()` → `sqlite.New` →
+
+`cmd/migration`: `config.Load()` → `mysql.New(mysql.Config{...from DB_*...})` → `migration.Run(ctx, db)` → `Close()`;
+errors returned to `main` → `log.Fatal` (no `panic`). `cmd/seed`: `config.Load()` → `mysql.New` →
 existing seed logic with `apperr.Is(err, apperr.KindNotFound)` → `Close()`; `repo.Add` duplicate
-errors are logged and skipped as today. Tests call `migration.Run` on their temp DB.
+errors are logged and skipped as today. Temporary tests call `migration.Run` on their isolated MySQL
+test DB (`mysqltest.New(t)`); no `*_test.go` files are committed per `AGENTS.md`.
+
+Adding a migration: create the next numbered file, for example
+`backend/internal/migration/migrations/0003_<description>.sql`, with statements terminated by `;`.
+The next `migrate` applies only pending files. Never edit an already-applied file.
+
+Historical SE-2 design note (SQLite era, superseded): `Run` originally called GORM `AutoMigrate`
+over adapter models:
+```go
+func Run(ctx context.Context, db *mysql.Database) error // db.DB().WithContext(ctx).AutoMigrate(&usermysql.User{}, &materialmysql.Material{}, &inventorymysql.Inventory{}, &marketmysql.Market{}, &mixermysql.Mix{})
+```
+GORM tags were then treated as the schema source of truth; the SQL files now are. Backfill uses
+MySQL `INSERT IGNORE` instead of the SQLite `ON CONFLICT … DO NOTHING` shown in §6 of `03`;
+SQLite-specific notes (`sqlite_master`, partial index `WHERE` clauses, table rebuilds) are historical.
 
 Pre-check report (read-only, run on a **copy**; never on the live file; never auto-delete rows):
 ```sql
@@ -448,23 +501,41 @@ check is non-zero on another copy, DB-1/DB-2 stop and report the rows; the opera
 (no scripted deletion).
 
 ### 4.4 Concurrency, locks and error classification
-Rules: (1) every transaction starts with a write (write-first order in §3.2–§3.6); (2) pool of one
-connection + `_txlock=immediate`; (3) no read outside `Extract(ctx)` inside a tx. **[verified]**
-on a temp DB, 30 goroutines, 5-unit listing, 1 unit each: 5 successes + 25 conflicts, 0 unexpected
-errors for `MaxOpenConns(1)`; and a read-then-write tx under deferred mode with 8 connections
-produced 6 `database is locked` errors, while `_txlock=immediate` produced 0 — hence both settings
-are required. Classification in repos: `errors.Is(err, gorm.ErrDuplicatedKey)` → 409/403 mapping (GORM
-translates SQLite extended codes 1555/2067; FK 787; CHECK 275 is intentionally not translated and
-reaches `Internal` only if a validation bug exists — **[verified]**). With this pool, in-process
-contention cannot produce `SQLITE_BUSY`; a residual `database is locked` is only possible from an
-external writer holding the file > 5 s and maps to `apperr.Internal` (500, logged) — no 503
-contract (no new `Kind`). Normal concurrent Pick/Buy/SetForSell/Mix tests must observe zero 5xx.
+Current MySQL rules: (1) every transaction starts with a write (write-first order in §3.2–§3.6);
+(2) `utils/mysql` uses a bounded pool (`MaxOpenConns(25)`, `MaxIdleConns(5)`) and InnoDB row locks
+(for example `SELECT … FOR UPDATE` in `AddOrIncreaseCapped`); (3) no read outside `Extract(ctx)`
+inside a tx. Classification in repos: `errors.Is(err, gorm.ErrDuplicatedKey)` → 409/403 mapping
+(current MySQL connection sets `TranslateError: true`, so duplicate-key errors arrive as
+`gorm.ErrDuplicatedKey`). In-process contention is resolved by InnoDB locking and maps to the normal
+409 contracts; no 503 contract (no new `Kind`). Normal concurrent Pick/Buy/SetForSell/Mix flows must
+observe zero 5xx.
+
+Historical SQLite note (SE-2 design, superseded): the original design used a pool of one connection
++ `_txlock=immediate`. **[verified]** on a SQLite temp DB, 30 goroutines, 5-unit listing, 1 unit
+each: 5 successes + 25 conflicts, 0 unexpected errors for `MaxOpenConns(1)`; and a read-then-write
+tx under deferred mode with 8 connections produced 6 `database is locked` errors, while
+`_txlock=immediate` produced 0 — hence both settings were required there. GORM translated SQLite
+extended codes 1555/2067; FK 787; CHECK 275 was intentionally not translated and reached `Internal`
+only if a validation bug existed — **[verified]** on SQLite. With that pool, in-process contention
+could not produce `SQLITE_BUSY`; a residual `database is locked` was only possible from an external
+writer holding the file > 5 s and mapped to `apperr.Internal` (500, logged). None of the
+`SQLITE_BUSY`/file-lock notes apply to the current MySQL backend.
 
 ## 5. Test plan & fixtures
 
-Commands: `go test ./...`; `go test -race ./...`; `go test -race -count=5 ./internal/... ./pkg/...`;
-`go vet ./...`; SE-1 §7 boundary commands. Every DB test uses `t.TempDir()` (repo `sqlite.db` is
-never opened by tests) and closes via `t.Cleanup(db.Close)`. No test-only branches in production code.
+Current test policy: the repository keeps **no committed Go `*_test.go` files** (`AGENTS.md`). Add
+them temporarily while working and delete them when finished; `go test ./...` / `make test-backend`
+therefore currently finds no Go tests. The frontend Vitest suite is separate. `go vet ./...` and the
+SE-1 §7 boundary commands still apply. Temporary DB tests require a running MySQL server
+(`docker compose -f docker-compose.yml up -d mysql` / `make up-minimal`) and use
+`utils/mysql/mysqltest.New(t)` (kept helper) to create and drop an isolated `cf_test_*` database per
+test; if MySQL is unreachable the test fails (no skip). Admin connection env: `TEST_DB_HOST` (default
+`127.0.0.1`), `TEST_DB_PORT` (default `3306`), `TEST_DB_USER` (default `root`), `TEST_DB_PASSWORD`
+(default `root`). No test-only branches in production code.
+
+Historical SE-2 test-plan text below describes the original SQLite design; `sqlite.New`, `DBPath`,
+`sqlite_master` assertions and the referenced `*_test.go` files are historical (those test files are
+not kept; temporary MySQL tests replace them).
 
 Unit (developers, per task): `apperr`, `config`, `jwt`, `hash`, `help` (`AddInt`/`MulInt` incl.
 overflow), domain username/password boundaries (blank, 50/51 runes, 72/73 bytes, `GetXP` level-up,
@@ -472,7 +543,9 @@ negative XP), usecase validation-order tests with small stub repos (auth registe
 long vs duplicate; 401 uniform unknown/wrong; Buy/SetForSell/Mix/Check/Pick/NewMaterial error names
 and precedence), `respond`/CORS/Bearer tables (foundation).
 
-Repository tests on a temp DB (owners R-*): `sqlite.New` pragmas + `Close`; unique translation;
+Repository tests on a temp DB (historical SQLite owners R-*; today a temporary MySQL test starts
+with `db := mysqltest.New(t)` → `migration.Run(ctx, db)` → repo calls, cleanup automatic):
+`sqlite.New` pragmas + `Close`; unique translation;
 `Consume` cases (partial → amount stays ≥1; exact → row deleted; shortfall/no row → Conflict; no
 negative/zero rows); `AddOrIncrease` (insert then accumulate, DateTime kept); `Take` (partial, exact,
 gone → Conflict); market `AddOrIncrease` (user accumulates; admin NULL rows never conflict;
@@ -481,14 +554,18 @@ rows Conflict; 0 cost succeeds), `CreditBalance`, `UpdateLevelXPByID` missing us
 `DeleteByIDOwned` (other owner → NotFound, row intact); `MaterialRepo.Add` duplicate name vs
 duplicate recipe mapping; register duplicate.
 
-HTTP integration harness (test package `httpserver_test` in `internal/gateway/http`, file
-`harness_test.go` shared by tests): temp DB → `sqlite.New` → `migration.Run` → `jwt.NewManager`
-(32+ char test secret) → bootstrap modules (`authBootstrap.NewModule(db, tokens)`) →
-`httpserver.NewServer(testCfg, tokens, modules)` → `httptest.NewServer(srv.Handler())` with a real
-`http.Client`. `testCfg = config.Config{Host:"127.0.0.1", Port:8090, GinMode:"test",
+Historical SQLite HTTP integration harness (test package `httpserver_test` in
+`internal/gateway/http`, file `harness_test.go` shared by tests): temp DB → `sqlite.New` →
+`migration.Run` → `jwt.NewManager` (32+ char test secret) → bootstrap modules
+(`authBootstrap.NewModule(db, tokens)`) → `httpserver.NewServer(testCfg, tokens, modules)` →
+`httptest.NewServer(srv.Handler())` with a real `http.Client`. `testCfg = config.Config{Host:"127.0.0.1", Port:8090, GinMode:"test",
 SecretKey:<test>, DBPath:<temp>, CORSAllowedOrigins:[]string{"http://allowed.test"},
-ShutdownTimeout: time.Second}`. Fixtures are inserted with repos/GORM in the helper (IDs returned,
-never hard-coded): users `alice` (balance 500 via register; bcrypt hash reused for direct inserts),
+ShutdownTimeout: time.Second}`. Current equivalent for a temporary MySQL test: `db :=
+mysqltest.New(t)` → `migration.Run(ctx, db)` → same bootstrap/server wiring with MySQL `DB_*`
+fields (`DBHost`, `DBPort`, `DBUser`, `DBPassword`, `DBName`; no `DBPath`), and the `*_test.go`
+files are deleted when finished. Historical fixtures (design reference) are inserted with
+repos/GORM in the helper (IDs returned, never hard-coded): users `alice` (balance 500 via register;
+bcrypt hash reused for direct inserts),
 `bob` (balance 100), `carol` (balance 50); materials `water` (raw, price 5), `dirt` (raw, price 15),
 `mud` (recipe dirt+water, price 100, mix_time 30, `UserID=alice`); inventory alice `{water:10,
 dirt:4, mud:2}`, bob `{water:1, mud:2}`; helper `newBuyers(n, balance)` creates extra users for
@@ -527,6 +604,9 @@ single JSON body. Test ownership: developers add the tests listed in their brief
 owns T-1/T-2 (full matrix + concurrency + security); QA runs cURL/Bruno; bruno kept in sync.
 
 ## 6. Tasks (Stage 3/4) and SE-1 amendments
+
+Historical SQLite-era task breakdown (kept as design history; the current repository keeps no
+committed Go `*_test.go` files per `AGENTS.md`, and current schema/test paths are MySQL).
 
 Small briefs, disjoint files; groups marked parallel. Repo tasks (`R-*`) and usecase tasks (`U-*`)
 write against the signatures in this doc and can run in parallel; each package compiles once its
@@ -597,7 +677,7 @@ PO decisions: **O1** 01 §6 + F8 (Bearer grammar, 401 names); **O2** 02 §2.10�
 **O4** 02 §2.1, §2.6 (duplicate username 403, self-buy 409); **O5** 02 §2.2 (uniform 401 `invalid
 credentials`); **O6** 02 §1/§2/§3.8 + `help` overflow helpers; **O7** 02 §2.9/§3.3 (same-ingredient
 allowed, consumes twice); **O8** 02 §2.12/§3.6 (already-named 409, naming does not consume);
-**O9** 02 §4 + C1 (SQLite only, `utils/mysql` + `docker-compose.yml` deleted); **O10** 01 §4–5;
+**O9** (historical SE-2 decision; superseded) 02 §4 + C1 (SQLite only, `utils/mysql` + `docker-compose.yml` deleted — the current backend is MySQL-only with `utils/mysql`, `<module>/adapter/mysql`, and a root `docker-compose.yml` running `mysql`, `adminer`, `minio`); **O10** 01 §4–5;
 **O11/O12** refresh tokens out of scope; rate limiting/password policy out of scope, body cap 1 MiB
 included.
 

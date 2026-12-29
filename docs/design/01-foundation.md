@@ -1,5 +1,7 @@
 # 01 — Foundation Design (Stage 2, SE-1)
 
+> **Current implementation note:** the backend now uses MySQL (`utils/mysql`, `DB_HOST`/`DB_PORT`/`DB_USER`/`DB_PASSWORD`/`DB_NAME`, `gorm.io/driver/mysql`), not SQLite. Config §4 below reflects MySQL; task tables and historical notes mentioning the SQLite file or `sqlite.New` describe the original SE-1/SE-2 design history.
+
 Status: design for developer implementation. Companion doc `02-behavior-data.md` (SE-2) owns the
 endpoint matrix, SQL constraints and migration details. This doc owns everything cross-cutting:
 errors, HTTP boundary, DTO ownership, config, server lifecycle, CORS, JWT/auth, import boundaries,
@@ -226,7 +228,11 @@ type Config struct {
     Host               string        // HOST
     Port               int           // PORT
     SecretKey          string        // SECRET_KEY (never logged)
-    DBPath             string        // DB_PATH
+    DBHost             string        // DB_HOST
+    DBPort             int           // DB_PORT
+    DBUser             string        // DB_USER
+    DBPassword         string        // DB_PASSWORD (never logged)
+    DBName             string        // DB_NAME
     GinMode            string        // GIN_MODE: "debug" | "test" | "release"
     CORSAllowedOrigins []string      // normalized exact origins; empty = deny all cross-origin
     ShutdownTimeout    time.Duration // SHUTDOWN_TIMEOUT
@@ -251,7 +257,11 @@ order below) and returns `Config{}` with the joined error. `Config.String()` nev
 | `SECRET_KEY` | none (required) | `config: SECRET_KEY is required`; trimmed length ≥ 32 bytes → `config: SECRET_KEY must be at least 32 characters`; placeholder check: lowercased value equals one of `secretkey`, `secret`, `changeme`, `change-me`, `change_me`, `your-secret-key`, `your_secret_key`, `placeholder`, or contains `changeme`, `placeholder`, `replace-with`, `example`, `secretkey` → `config: SECRET_KEY must not be a placeholder value` |
 | `PORT` | `8090` | base-10 integer, 1..65535 → `config: PORT must be an integer between 1 and 65535 (got %q)` |
 | `HOST` | `127.0.0.1` | non-empty, no whitespace (`strings.IndexFunc(unicode.IsSpace) < 0`) → `config: HOST must not be empty or contain whitespace` |
-| `DB_PATH` | `sqlite.db` | non-empty → `config: DB_PATH must not be empty` |
+| `DB_HOST` | `127.0.0.1` | non-empty, no whitespace → `config: DB_HOST must not be empty or contain whitespace` |
+| `DB_PORT` | `3306` | base-10 integer, 1..65535 → `config: DB_PORT must be an integer between 1 and 65535 (got %q)` |
+| `DB_USER` | `chem_factory` | non-empty, no whitespace → `config: DB_USER must not be empty or contain whitespace` |
+| `DB_PASSWORD` | `chem_factory` | empty/unset falls back to the default `chem_factory` (no validation error; redacted in `Config.String()`) |
+| `DB_NAME` | `chem_factory` | non-empty, no whitespace → `config: DB_NAME must not be empty or contain whitespace` |
 | `GIN_MODE` | `release` | one of `debug`, `test`, `release` → `config: GIN_MODE must be one of debug, test, release (got %q)` |
 | `CORS_ALLOWED_ORIGINS` | empty | comma-split, trim, drop empty, dedupe. Each entry parsed with `url.Parse`: scheme `http`/`https`, non-empty host, no userinfo (`u.User == nil`), no path (`u.Path == "" && u.RawPath == ""`), no query/fragment/opaque, no `*`, not `null`; stored as `strings.ToLower(scheme) + "://" + strings.ToLower(host)` with default port (`:80` for http, `:443` for https) stripped → `config: CORS_ALLOWED_ORIGINS entry %q must be an exact origin like http://localhost:3000` |
 | `SHUTDOWN_TIMEOUT` | `10s` | `time.ParseDuration`, must be > 0 → `config: SHUTDOWN_TIMEOUT must be a positive duration (got %q)` |
@@ -271,8 +281,12 @@ GIN_MODE=release
 # Required. At least 32 characters, not a placeholder.
 # Generate one with: openssl rand -hex 32
 SECRET_KEY=replace-with-openssl-rand-hex-32
-# SQLite database file path (relative to the working directory)
-DB_PATH=sqlite.db
+# MySQL database connection (docker compose mysql service defaults)
+DB_HOST=127.0.0.1
+DB_PORT=3306
+DB_USER=chem_factory
+DB_PASSWORD=chem_factory
+DB_NAME=chem_factory
 # Comma-separated exact origins allowed for cross-origin browser requests.
 # Empty = deny all cross-origin requests.
 # Example: CORS_ALLOWED_ORIGINS=http://localhost:5173,https://app.example.com
@@ -344,7 +358,7 @@ CORS (`internal/gateway/http/middleware/cors.go`), `func CORS(allowedOrigins []s
   `Access-Control-Max-Age`.
 
 `cmd/server/main.go` (W1): `main()` calls `run() error` and `log.Fatal`s on error. `run()`:
-`cfg, err := config.Load()` → `db, err := sqlite.New(cfg.DBPath)` → `tokens, err := jwt.NewManager(cfg.SecretKey)`
+`cfg, err := config.Load()` → `db, err := mysql.New(mysql.Config{Host: cfg.DBHost, Port: cfg.DBPort, User: cfg.DBUser, Password: cfg.DBPassword, Name: cfg.DBName})` → `tokens, err := jwt.NewManager(cfg.SecretKey)`
 → build the five modules (`authBootstrap.NewModule(db, tokens)`, others `NewModule(db)`) → `srv := httpserver.NewServer(cfg, tokens, modules)` →
 ```go
 httpSrv := &http.Server{
@@ -429,7 +443,7 @@ func (m *Manager) Verify(token string) (string, uint, error)
 - `auth/adapter/http/handler/auth.handler.go` holds `jwt.Generator` (from `pkg/jwt`), **not**
   `middleware.JWTManager`; drop the `internal/gateway/http/middleware` import (removes the
   adapter→gateway dependency).
-- `cmd/migration` and `cmd/seed` call `config.Load()` (for `DB_PATH` + validation) but never build a
+- `cmd/migration` and `cmd/seed` call `config.Load()` (for `DB_*` + validation) but never build a
   JWT manager.
 - `pkg/hash`: `CheckPassword` returns a sentinel `hash.ErrPasswordMismatch` on mismatch (no HTTP
   knowledge, no lang); `HashPassword` failure returns `apperr.Internal(err)`. `auth` usecase maps
@@ -521,8 +535,8 @@ Pitfalls to watch:
 - `auth` login: unknown user and wrong password both yield
   `apperr.Unauthorized(lang.ErrorInvalidCredentials, lang.MessageInvalidCredentials, cause)`;
   register duplicate username is `Forbidden` (`ErrorUserAlreadyExists`) from both pre-check and repo.
-- DB layer: `sqlite.New(path)` + WAL/busy_timeout/foreign_keys, indexes/constraints and migration
-  on a DB copy are SE-2's; foundation fixes only the constructor signature and call sites.
+- DB layer: `mysql.New(mysql.Config{...})` with connection pool + `WithTx`, indexes/constraints and migration
+  are SE-2's; foundation fixes only the constructor signature and call sites. (Historical SE-1 design used `sqlite.New(path)`; current code uses MySQL.)
 - Open for PO/QA: the existing local `.env` fails startup until the user sets a real `SECRET_KEY`.
   500 responses use the generic JSON envelope; unknown routes keep Gin's default 404/405 plain-text
   responses (no route-level JSON 404 was requested).

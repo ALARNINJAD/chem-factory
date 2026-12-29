@@ -20,7 +20,11 @@ import (
 const (
 	defaultHost            = "127.0.0.1"
 	defaultPort            = 8090
-	defaultDBPath          = "sqlite.db"
+	defaultDBHost          = "127.0.0.1"
+	defaultDBPort          = 3306
+	defaultDBUser          = "chem_factory"
+	defaultDBPassword      = "chem_factory"
+	defaultDBName          = "chem_factory"
 	defaultGinMode         = "release"
 	defaultShutdownTimeout = 10 * time.Second
 
@@ -66,7 +70,11 @@ type Config struct {
 	Host               string        // HOST
 	Port               int           // PORT
 	SecretKey          string        // SECRET_KEY (never logged)
-	DBPath             string        // DB_PATH
+	DBHost             string        // DB_HOST
+	DBPort             int           // DB_PORT
+	DBUser             string        // DB_USER
+	DBPassword         string        // DB_PASSWORD (never logged)
+	DBName             string        // DB_NAME
 	GinMode            string        // GIN_MODE: "debug" | "test" | "release"
 	CORSAllowedOrigins []string      // normalized exact origins; empty = deny all cross-origin
 	ShutdownTimeout    time.Duration // SHUTDOWN_TIMEOUT
@@ -94,9 +102,10 @@ func Load() (Config, error) {
 // the process environment or the filesystem. It collects every violation in a
 // fixed order and returns the zero Config together with the joined error.
 //
-// Check order: SECRET_KEY, PORT, HOST, DB_PATH, GIN_MODE,
-// CORS_ALLOWED_ORIGINS, SHUTDOWN_TIMEOUT, APP_ENV, MINIO_ENDPOINT,
-// MINIO_ACCESS_KEY, MINIO_SECRET_KEY, MINIO_BUCKET, MINIO_PUBLIC_URL.
+// Check order: SECRET_KEY, PORT, HOST, DB_HOST, DB_PORT, DB_USER,
+// DB_PASSWORD, DB_NAME, GIN_MODE, CORS_ALLOWED_ORIGINS, SHUTDOWN_TIMEOUT,
+// APP_ENV, MINIO_ENDPOINT, MINIO_ACCESS_KEY, MINIO_SECRET_KEY, MINIO_BUCKET,
+// MINIO_PUBLIC_URL.
 // Production fail-closed checks are emitted inline with their variable.
 func LoadFrom(lookup func(string) (string, bool)) (Config, error) {
 	get := func(key string) string {
@@ -148,15 +157,55 @@ func LoadFrom(lookup func(string) (string, bool)) (Config, error) {
 	}
 	cfg.Host = host
 
-	// DB_PATH: non-empty.
-	dbPath := get("DB_PATH")
-	if dbPath == "" {
-		dbPath = defaultDBPath
+	// DB_HOST: non-empty, no whitespace.
+	dbHost := get("DB_HOST")
+	if dbHost == "" {
+		dbHost = defaultDBHost
 	}
-	if dbPath == "" {
-		errs = append(errs, errors.New("config: DB_PATH must not be empty"))
+	if dbHost == "" || strings.IndexFunc(dbHost, unicode.IsSpace) >= 0 {
+		errs = append(errs, errors.New("config: DB_HOST must not be empty or contain whitespace"))
 	}
-	cfg.DBPath = dbPath
+	cfg.DBHost = dbHost
+
+	// DB_PORT: base-10 integer in 1..65535.
+	dbPort := defaultDBPort
+	if raw := get("DB_PORT"); raw != "" {
+		n, err := strconv.Atoi(raw)
+		if err != nil || n < 1 || n > 65535 {
+			errs = append(errs, fmt.Errorf("config: DB_PORT must be an integer between 1 and 65535 (got %q)", raw))
+		} else {
+			dbPort = n
+		}
+	}
+	cfg.DBPort = dbPort
+
+	// DB_USER: non-empty, no whitespace.
+	dbUser := get("DB_USER")
+	if dbUser == "" {
+		dbUser = defaultDBUser
+	}
+	if dbUser == "" || strings.IndexFunc(dbUser, unicode.IsSpace) >= 0 {
+		errs = append(errs, errors.New("config: DB_USER must not be empty or contain whitespace"))
+	}
+	cfg.DBUser = dbUser
+
+	// DB_PASSWORD: defaults to the local development password; the value is
+	// never echoed in errors or logs.
+	dbPassword := get("DB_PASSWORD")
+	if dbPassword == "" {
+		dbPassword = defaultDBPassword
+	}
+	cfg.DBPassword = dbPassword
+
+	// DB_NAME: non-empty, no whitespace.
+	dbName := get("DB_NAME")
+	if dbName == "" {
+		dbName = defaultDBName
+	}
+	if dbName == "" || strings.IndexFunc(dbName, unicode.IsSpace) >= 0 {
+		errs = append(errs, errors.New("config: DB_NAME must not be empty or contain whitespace"))
+	}
+	cfg.DBName = dbName
 
 	// GIN_MODE: debug | test | release.
 	ginMode := get("GIN_MODE")
@@ -286,13 +335,13 @@ func (c Config) Addr() string {
 }
 
 // String returns a human-readable representation of the Config with the
-// SecretKey, MinioAccessKey and MinioSecretKey values redacted. Secret values
-// are never included; both MinIO credential fields are redacted even though
-// only the secret key is strictly confidential.
+// SecretKey, DBPassword, MinioAccessKey and MinioSecretKey values redacted.
+// Secret values are never included; both MinIO credential fields are redacted
+// even though only the secret key is strictly confidential.
 func (c Config) String() string {
 	return fmt.Sprintf(
-		"config.Config{Host:%q, Port:%d, SecretKey:%q, DBPath:%q, GinMode:%q, CORSAllowedOrigins:%q, ShutdownTimeout:%s, AppEnv:%q, MinioEndpoint:%q, MinioAccessKey:%q, MinioSecretKey:%q, MinioBucket:%q, MinioPublicURL:%q}",
-		c.Host, c.Port, redactedSecret, c.DBPath, c.GinMode, c.CORSAllowedOrigins, c.ShutdownTimeout,
+		"config.Config{Host:%q, Port:%d, SecretKey:%q, DBHost:%q, DBPort:%d, DBUser:%q, DBPassword:%q, DBName:%q, GinMode:%q, CORSAllowedOrigins:%q, ShutdownTimeout:%s, AppEnv:%q, MinioEndpoint:%q, MinioAccessKey:%q, MinioSecretKey:%q, MinioBucket:%q, MinioPublicURL:%q}",
+		c.Host, c.Port, redactedSecret, c.DBHost, c.DBPort, c.DBUser, redactedSecret, c.DBName, c.GinMode, c.CORSAllowedOrigins, c.ShutdownTimeout,
 		c.AppEnv, c.MinioEndpoint, redactedSecret, redactedSecret, c.MinioBucket, c.MinioPublicURL,
 	)
 }

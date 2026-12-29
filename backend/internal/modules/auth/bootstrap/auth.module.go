@@ -3,9 +3,9 @@ package bootstrap
 import (
 	"chem-factory/internal/modules/auth/adapter/http/handler"
 	"chem-factory/internal/modules/auth/core/usecase"
-	"chem-factory/internal/modules/user/adapter/sqlite"
+	"chem-factory/internal/modules/user/adapter/mysql"
 	"chem-factory/pkg/jwt"
-	database "chem-factory/utils/sqlite"
+	database "chem-factory/utils/mysql"
 	"log"
 )
 
@@ -16,7 +16,7 @@ type Module struct {
 func NewModule(db *database.Database, tokens jwt.Generator) Module {
 	log.Println("Creating auth module")
 
-	userRepo := sqlite.NewUserRepo(db)
+	userRepo := mysql.NewUserRepo(db)
 
 	authUsecase := usecase.NewAuthUsecase(userRepo)
 

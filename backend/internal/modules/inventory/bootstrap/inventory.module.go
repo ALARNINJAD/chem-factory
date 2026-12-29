@@ -4,11 +4,11 @@ import (
 	"log"
 
 	"chem-factory/internal/modules/inventory/adapter/http/handler"
-	"chem-factory/internal/modules/inventory/adapter/sqlite"
+	"chem-factory/internal/modules/inventory/adapter/mysql"
 	"chem-factory/internal/modules/inventory/core/usecase"
-	materialRepository "chem-factory/internal/modules/material/adapter/sqlite"
-	userRepository "chem-factory/internal/modules/user/adapter/sqlite"
-	database "chem-factory/utils/sqlite"
+	materialRepository "chem-factory/internal/modules/material/adapter/mysql"
+	userRepository "chem-factory/internal/modules/user/adapter/mysql"
+	database "chem-factory/utils/mysql"
 )
 
 type Module struct {
@@ -18,7 +18,7 @@ type Module struct {
 func NewModule(db *database.Database) Module {
 	log.Println("Creating inventory module")
 
-	inventoryRepo := sqlite.NewInventoryRepo(db)
+	inventoryRepo := mysql.NewInventoryRepo(db)
 	userRepo := userRepository.NewUserRepo(db)
 	materialRepo := materialRepository.NewMaterialRepo(db)
 	favoriteRepo := materialRepository.NewFavoriteRepo(db)

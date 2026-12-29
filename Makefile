@@ -2,8 +2,13 @@
 
 .PHONY: help install test test-backend test-frontend typecheck lint format \
 	build build-backend build-frontend \
-	assets-up assets-down assets-sync assets-policy assets-verify \
+	up up-minimal down restart logs clean ps status \
+	mysql-shell mysql-logs minio-logs adminer-logs \
+	assets-sync assets-policy assets-verify \
 	migrate seed dev-backend dev-frontend
+
+COMPOSE := docker compose -f docker-compose.yml
+HARD_DEPS := mysql minio
 
 help: ## Show this help
 	@awk 'BEGIN { FS = ":.*## "; printf "Usage: make <target>\n\nTargets:\n" } /^[a-zA-Z_-]+:.*?## / { printf "  %-16s %s\n", $$1, $$2 }' $(MAKEFILE_LIST)
@@ -17,7 +22,7 @@ install: ## Install frontend dependencies (pnpm install)
 
 test: test-backend test-frontend ## Run backend and frontend tests
 
-test-backend: ## Run Go tests (go test ./...)
+test-backend: ## Run Go tests (go test ./...; temporary tests only, no committed *_test.go)
 	cd backend && go test ./...
 
 test-frontend: ## Run frontend unit tests (vitest run)
@@ -42,13 +47,49 @@ build-backend: ## Compile all Go packages (go build ./...)
 build-frontend: ## Build the production frontend bundle (tsc -b && vite build)
 	cd frontend && pnpm build
 
-## Assets (MinIO)
+## Dev environment (Docker: MySQL, Adminer, MinIO)
 
-assets-up: ## Start MinIO in Docker (docker compose up -d)
-	docker compose up -d
+up: ## Start all dev services (MySQL, Adminer, MinIO)
+	$(COMPOSE) up -d
 
-assets-down: ## Stop MinIO (docker compose down)
-	docker compose down
+up-minimal: ## Start only hard dependencies (MySQL, MinIO)
+	$(COMPOSE) up -d $(HARD_DEPS)
+
+down: ## Stop all dev services
+	$(COMPOSE) down
+
+restart: ## Restart all dev services
+	$(COMPOSE) restart
+
+logs: ## Follow logs for all dev services
+	$(COMPOSE) logs -f
+
+clean: ## Stop dev services and remove their volumes
+	$(COMPOSE) down -v
+
+ps: ## List dev service containers
+	$(COMPOSE) ps
+
+status: ## Show dev service URLs
+	@echo "=== Service Status ==="
+	@echo "MySQL: http://127.0.0.1:3306"
+	@echo "Adminer: http://127.0.0.1:8080"
+	@echo "MinIO: http://127.0.0.1:9000"
+	@echo "MinIO Console: http://127.0.0.1:9001"
+
+mysql-shell: ## Open MySQL shell as chem_factory
+	$(COMPOSE) exec mysql mysql -u chem_factory -pchem_factory chem_factory
+
+mysql-logs: ## Follow MySQL logs
+	$(COMPOSE) logs -f mysql
+
+minio-logs: ## Follow MinIO logs
+	$(COMPOSE) logs -f minio
+
+adminer-logs: ## Follow Adminer logs
+	$(COMPOSE) logs -f adminer
+
+## Assets (MinIO; needs the dev Docker stack or another MinIO)
 
 assets-sync: ## Upload game/ and landing/ assets to MinIO
 	cd backend && go run ./cmd/assets sync ../assets
@@ -61,10 +102,10 @@ assets-verify: ## Verify generated pixel-art assets (Python, stdlib only)
 
 ## Database
 
-migrate: ## Create/update the SQLite schema (additive, idempotent)
+migrate: ## Apply pending SQL migrations + data backfill (idempotent; needs MySQL up)
 	cd backend && go run main.go migrate
 
-seed: ## Seed default materials and admin shop listings (idempotent)
+seed: ## Seed default materials and admin shop listings (idempotent; needs MySQL up)
 	cd backend && go run main.go seed
 
 ## Dev servers
